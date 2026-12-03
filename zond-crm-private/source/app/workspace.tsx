@@ -1,6 +1,5 @@
 "use client";
 import { Settings as SettingsIcon } from "lucide-react";
-import { isArtDirector, productionRole } from "@/lib/gantt-roles";
 import { assigneeIds } from "@/lib/assignment";
 import {
   defaults,
@@ -66,6 +65,8 @@ import {
   today,
   offset,
   dateLabel,
+  dateTimeLabel,
+  leadMoment,
   money,
   initials,
   stages,
@@ -125,88 +126,17 @@ type WorkspaceProps = {
   onExpired: () => void;
 };
 export default function Workspace(props: WorkspaceProps) {
-  const [view, setView] = useState(""),
-    [session, setSession] = useState(props.initial),
-    [adminRoster, setAdminRoster] = useState<Row[]>([]),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  async function switchView(next: string, people: Row[]) {
-    if (busy || next === view) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch(
-        "/api/workspace" + (next ? "?viewAs=" + encodeURIComponent(next) : ""),
-        { cache: "no-store" },
-      );
-      const body = (await res.json()) as SessionData & { error?: string };
-      if (!res.ok)
-        throw Error(body.error || "Не удалось открыть рабочую версию.");
-      if (!view) setAdminRoster(people);
-      setSession(body);
-      setView(next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  function profileSelector(people: Row[], viewer: Viewer) {
-    if (!access(props.initial.me).admin || (!view && !access(viewer).admin)) return null;
-    const members = (view ? adminRoster : people)
-      .filter(member => !member.superAdmin && productionRole(member.role))
-      .sort((a, b) => Number(isArtDirector(b.role)) - Number(isArtDirector(a.role)) ||
-        a.role.localeCompare(b.role, "ru") || a.name.localeCompare(b.name, "ru") || a.id.localeCompare(b.id));
-    if (!members.length && !view) return null;
-    return (
-      <label className="work-switch">
-        Рабочая версия
-        <select
-          aria-label="Рабочая версия"
-          value={view}
-          disabled={busy}
-          onChange={e => switchView(e.target.value, people)}
-        >
-          <option value="">Администратор</option>
-          {members.map(member => (
-            <option key={member.id} value={member.id}>
-              {member.role.trim().toLowerCase() === member.name.trim().toLowerCase()
-                ? member.role : member.role + " · " + member.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
-  return (
-    <>
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
-      <WorkspaceBody
-        key={view}
-        {...props}
-        initial={session}
-        viewAs={view}
-        profileSelector={profileSelector}
-      />
-    </>
-  );
+  return <WorkspaceBody {...props} />;
 }
 function WorkspaceBody({
   initial,
   onLogout,
   onExpired,
-  viewAs,
-  profileSelector,
-}: WorkspaceProps & { viewAs: string; profileSelector: (people: Row[], viewer: Viewer) => React.ReactNode }) {
+}: WorkspaceProps) {
   const bootRoute = routeFromPath(window.location.pathname);
   const [records, setDb] = useState(initial.data),
     [me, setMe] = useState(initial.me),
     [requestedPage, setPage] = useState<Page>(() => {
-      if (viewAs && initial.me.tabs.includes("tasks")) return "tasks";
       if (bootRoute && (initial.me.owner || initial.me.superAdmin || initial.me.tabs.includes(bootRoute.page)))
         return bootRoute.page;
       return (
@@ -299,11 +229,7 @@ function WorkspaceBody({
     setSide(false);
   };
   const read = async (): Promise<{ data: Data; me: Viewer }> => {
-    const r = await fetch(
-      "/api/workspace" +
-        (viewAs ? "?viewAs=" + encodeURIComponent(viewAs) : ""),
-      { cache: "no-store" },
-    );
+    const r = await fetch("/api/workspace", { cache: "no-store" });
     if (!r.ok) {
       if (r.status === 401) onExpired();
       const j = (await r.json().catch(() => ({}))) as { error?: string };
@@ -390,15 +316,11 @@ function WorkspaceBody({
     lock.current = true;
     generation.current++;
     try {
-      const res = await fetch(
-        "/api/workspace" +
-          (viewAs ? "?viewAs=" + encodeURIComponent(viewAs) : ""),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: k, id, rev, values: vals, newClient }),
-        },
-      );
+      const res = await fetch("/api/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: k, id, rev, values: vals, newClient }),
+      });
       if (!res.ok) {
         if (res.status === 401) onExpired();
         const out = (await res.json().catch(() => ({}))) as {
@@ -418,7 +340,7 @@ function WorkspaceBody({
     if (lock.current) throw Error("Дождитесь сохранения.");
     lock.current = true; generation.current++;
     try {
-      const response = await fetch("/api/workspace" + (viewAs ? "?viewAs="+encodeURIComponent(viewAs) : ""),{
+      const response = await fetch("/api/workspace",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({kind:"tasks",action:"delete",id:task.id,rev:task.rev}),
       });
@@ -474,7 +396,9 @@ function WorkspaceBody({
   }
   const recent = db.deals
       .filter((d) => d.stage !== "Архив")
-      .sort((a, b) => b.created.localeCompare(a.created)),
+      .sort((a, b) =>
+        leadMoment(b, db.incoming).localeCompare(leadMoment(a, db.incoming)),
+      ),
     pending = recent.filter((d) => d.qualification === qualifications[0]),
     due = db.deals.filter(
       (d) => d.follow && d.follow <= now && !stages.slice(4).includes(d.stage),
@@ -577,14 +501,12 @@ function WorkspaceBody({
         : (["projects", "tasks", "time"] as Page[]).includes(page)
           ? ""
           : "Управление";
-  const selector = profileSelector(records.people, me);
   if (!me.tabs.length && !me.owner)
     return (
       <main className="noaccess">
         <img src="/brand/zond.svg" width="115" alt="ZOND" />
         <h1>Нет доступных вкладок</h1>
         <p>Доступ к разделам назначает владелец в разделе «Команда».</p>
-        {selector}
         <button className="primary" onClick={onLogout}>
           Выйти
         </button>
@@ -692,8 +614,7 @@ function WorkspaceBody({
           )}
         </div>
         <div className="sidefoot">
-          {selector}
-          <button className="modebtn" onClick={onLogout}>
+            <button className="modebtn" onClick={onLogout}>
             Выйти из CRM
           </button>
           <button
@@ -994,6 +915,7 @@ function WorkspaceBody({
                   table(
                     [
                       "Обращение",
+                      "Дата и время",
                       "Источник",
                       "Квалификация",
                       "Ответственный",
@@ -1009,6 +931,11 @@ function WorkspaceBody({
                             {d.name}
                           </button>
                           <small>{find(db.clients, d.client)?.name}</small>
+                        </td>
+                        <td>
+                          <time dateTime={leadMoment(d, db.incoming)}>
+                            {dateTimeLabel(leadMoment(d, db.incoming))}
+                          </time>
                         </td>
                         <td>{d.source}</td>
                         <td>
@@ -1112,6 +1039,12 @@ function WorkspaceBody({
                                   {find(db.clients, d.client)?.name}
                                 </small>
                                 <strong>{d.name}</strong>
+                                <time
+                                  className="lead-time"
+                                  dateTime={leadMoment(d, db.incoming)}
+                                >
+                                  {dateTimeLabel(leadMoment(d, db.incoming))}
+                                </time>
                                 <b>{money(d.amount)}</b>
                                 <span>
                                   {d.source} <ChevronRight size={12} />

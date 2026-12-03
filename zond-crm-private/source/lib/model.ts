@@ -115,6 +115,34 @@ export function dateLabel(
         .replace(/\.$/, "")
     : "—";
 }
+/** Format lead timestamp (ISO) or date-only `YYYY-MM-DD` in Kyiv time. */
+export function dateTimeLabel(value?: string | null) {
+  if (!value) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return dateLabel(value, { day: "numeric", month: "short", year: "numeric" });
+  }
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d
+    .toLocaleString("ru-RU", {
+      timeZone: "Europe/Kyiv",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    .replace(/\.$/, "");
+}
+/** First inbound event time for a deal, otherwise its created date. */
+export function leadMoment(deal: Row, incoming: Data["incoming"] = []) {
+  if (deal.receivedAt) return String(deal.receivedAt);
+  const times = incoming
+    .filter((e) => e.deal === deal.id && e.at)
+    .map((e) => e.at)
+    .sort();
+  return times[0] || deal.created || "";
+}
 export const money = (value: number) =>
   new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value) +
   " ₴";

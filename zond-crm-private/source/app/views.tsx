@@ -25,6 +25,8 @@ import {
   today,
   monday,
   dateLabel,
+  dateTimeLabel,
+  leadMoment,
   money,
   initials,
   stages,
@@ -581,6 +583,7 @@ export function DealTable({
         <thead>
           <tr>
             <th>Сделка / клиент</th>
+            <th>Дата и время</th>
             <th>Этап</th>
             <th>Сумма</th>
             <th>Источник</th>
@@ -594,7 +597,8 @@ export function DealTable({
               idx = Math.max(
                 0,
                 db.clients.findIndex((c) => c.id === d.client),
-              );
+              ),
+              when = leadMoment(d, db.incoming);
             return (
               <tr key={d.id}>
                 <td>
@@ -616,6 +620,9 @@ export function DealTable({
                       )}
                     </div>
                   </div>
+                </td>
+                <td>
+                  <time dateTime={when}>{dateTimeLabel(when)}</time>
                 </td>
                 <td>
                   <Chip value={d.stage} />

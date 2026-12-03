@@ -40,7 +40,7 @@ function workspace(PDO $db,array $me): array {
         $q['clients']="SELECT ".$columns.($archive?",COALESCE(hrs.total,0) AS archiveHours":"")." FROM clients c".($archive?" LEFT JOIN (SELECT p.client,SUM(l.hours) AS total FROM main.current_time_logs l JOIN main.tasks t ON t.id=l.task JOIN main.projects p ON p.id=t.project WHERE l.entryType='actual' GROUP BY p.client) hrs ON hrs.client=c.id":"").(" WHERE c.projectContact=0".($p['crm']?"":" AND ".$converted));
     }
     if ($p['crm']) {
-        $q['deals']='SELECT d.id,d.rev,d.created,d.name,d.client,d.stage,d.converted,d.history,d.amount,d.source,d.qualification,d.reason,d.next,d.follow,d.contract,d.person,c.contact,c.contactPerson,c.phone,c.email FROM deals d JOIN clients c ON c.id=d.client';
+        $q['deals']='SELECT d.id,d.rev,d.created,d.name,d.client,d.stage,d.converted,d.history,d.amount,d.source,d.qualification,d.reason,d.next,d.follow,d.contract,d.person,c.contact,c.contactPerson,c.phone,c.email,(SELECT MIN(i.at) FROM incoming i WHERE i.deal=d.id) AS receivedAt FROM deals d JOIN clients c ON c.id=d.client';
         $q['incoming']='SELECT * FROM incoming ORDER BY at DESC';
     }
     if ($p['work']) {

@@ -19,6 +19,8 @@ import {
   colors,
   offset,
   dateLabel,
+  dateTimeLabel,
+  leadMoment,
   money,
 } from "@/lib/model";
 import {
@@ -663,6 +665,10 @@ export function Editor({
             )}
             {k === "deals" && row && (
               <>
+                <p className="note lead-received">
+                  Лид получен:{" "}
+                  <strong>{dateTimeLabel(leadMoment(row, db.incoming))}</strong>
+                </p>
                 <label className="field">
                   Клиент
                   <input readOnly value={linked?.name || row.name} />

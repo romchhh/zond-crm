@@ -2238,6 +2238,8 @@ html.modal-open .sidecontent {
   }
 }
 
+.dealcard .lead-time,.lead-received{display:block;font-size:12px;color:#6c6964;font-weight:500;margin:2px 0 4px}
+.lead-received{margin:0 0 12px}
 .card-materials{display:grid;gap:10px;padding:17px 0;border-top:1px solid #e9e8e4;margin-top:16px}
 .card-materials h3{margin:0 0 3px;font-size:16px}.card-materials .field{margin:0}.materials-link,.material-picker,.material-file{display:flex;align-items:center;gap:8px}
 .materials-link{color:inherit;font-size:13px;width:fit-content}.material-file{border:1px solid #e8e7e3;border-radius:8px;padding:9px 11px;min-width:0}
