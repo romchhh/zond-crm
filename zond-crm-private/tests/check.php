@@ -237,6 +237,17 @@ try {
     denied(function() use($db,$previewMember,$dir){ob_start();try{materials($db,$previewMember,$dir,'POST');}finally{ob_end_clean();}},403,'preview cannot upload project materials');
     $_GET=['project'=>'project'];
     denied(function() use($db,$owner,$dir){ob_start();try{materials($db,$owner,$dir,'POST');}finally{ob_end_clean();}},400,'project materials reject client URL updates');
+    $drop=['source'=>'Telegram','event_id'=>'drop-1','thread_id'=>'drop-thread','client'=>'Drop Client','contact'=>'@drop','name'=>'Удаляемый лид'];
+    [$dropped]=receiveLead($db,$drop);
+    $dropRow=array_values(array_filter(workspace($db,$owner)['data']['deals'],fn($d)=>$d['id']===$dropped['id']))[0];
+    $dropRow['stage']='Архив';
+    $save($owner,'deals',$dropped['id'],$dropRow,(int)$dropRow['rev']);
+    ok(one($db,'SELECT stage FROM deals WHERE id=?',[$dropped['id']])['stage']==='Архив','archive allowed from any stage');
+    $dropRev=(int)one($db,'SELECT rev FROM deals WHERE id=?',[$dropped['id']])['rev'];
+    saveRecord($db,$cfg,$owner,['kind'=>'deals','action'=>'delete','id'=>$dropped['id'],'rev'=>$dropRev]);
+    ok(!one($db,'SELECT id FROM deals WHERE id=?',[$dropped['id']]),'deal hard-deleted');
+    ok(!one($db,'SELECT id FROM incoming WHERE deal=?',[$dropped['id']]),'deal incoming removed');
+    ok(!one($db,'SELECT id FROM projects WHERE deal=?',[$dropped['id']]),'empty auto-project removed with deal');
     denied(function() use($db,$cfg,$dir){
         $t=time()+5000;
         issueCode($db,$cfg,authSecret($dir),'flood@example.test','9.9.9.9',$t);

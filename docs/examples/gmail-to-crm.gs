@@ -1,5 +1,5 @@
 /**
- * ZOND CRM — вхідні листи з Gmail → ліди (джерело «Почта»).
+ * ZOND CRM — лише НОВІ листи з Gmail → ліди (джерело «Почта»).
  *
  * Налаштування (один раз):
  * 1. Відкрийте https://script.google.com під акаунтом zond.agency@gmail.com
@@ -8,18 +8,31 @@
  *      CRM_INTAKE_URL  = https://crm.zond.agency/api/intake
  *      CRM_KEY_EMAIL   = <ключ каналу «Почта» з CRM → Інтеграції або .env.intake>
  *      MAILBOX         = zond.agency@gmail.com   (необовʼязково)
- * 4. Run → syncInbox → дозвольте доступ до Gmail і зовнішніх запитів
- * 5. Triggers → Add trigger:
+ * 4. Run → armFromNow  ← важливо: фіксує «з цієї миті», старі листи НЕ імпортуються
+ * 5. Дозвольте доступ до Gmail і зовнішніх запитів
+ * 6. Triggers → Add trigger:
  *      Function: syncInbox
  *      Event source: Time-driven
  *      Every minute (або кожні 5 хв)
  *
- * Скрипт бере непрочитані листи в Inbox, створює лід і ставить мітку ZOND-CRM.
- * Повтор того самого листа не створює дубль (event_id = Message-ID).
+ * Старі листи в Inbox ігноруються. У CRM потрапляють лише повідомлення новіші
+ * за мітку часу після armFromNow (або після першого запуску syncInbox).
  */
 
 var LABEL_NAME = "ZOND-CRM";
 var MAX_PER_RUN = 20;
+var PROP_SINCE = "SYNC_SINCE_MS";
+
+function armFromNow() {
+  var props = PropertiesService.getScriptProperties();
+  var now = Date.now();
+  props.setProperty(PROP_SINCE, String(now));
+  Logger.log(
+    "Синхронізація з " +
+      new Date(now).toISOString() +
+      ". Старі листи в CRM не підуть.",
+  );
+}
 
 function syncInbox() {
   var props = PropertiesService.getScriptProperties();
@@ -37,25 +50,47 @@ function syncInbox() {
     );
   }
 
+  var sinceMs = Number(props.getProperty(PROP_SINCE) || 0);
+  if (!sinceMs) {
+    // Перший запуск без armFromNow — ставимо «зараз» і нічого не імпортуємо.
+    armFromNow();
+    Logger.log("Перший запуск: watermark встановлено, чекаємо нові листи.");
+    return;
+  }
+
   var label = ensureLabel_(LABEL_NAME);
-  var threads = GmailApp.search("in:inbox is:unread -label:" + LABEL_NAME, 0, MAX_PER_RUN);
+  var threads = GmailApp.search(
+    "in:inbox is:unread -label:" + LABEL_NAME,
+    0,
+    MAX_PER_RUN,
+  );
 
   threads.forEach(function (thread) {
     var messages = thread.getMessages();
+    var touched = false;
     messages.forEach(function (msg) {
       if (msg.isInTrash() || !msg.isUnread()) return;
+      var when = msg.getDate().getTime();
+      if (when <= sinceMs) {
+        // Старе непрочитане — не лід, лише прибираємо з черги.
+        msg.markRead();
+        touched = true;
+        return;
+      }
       if (shouldSkip_(msg, mailbox)) {
         msg.markRead();
+        touched = true;
         return;
       }
       postLead_(url, key, msg);
       msg.markRead();
+      touched = true;
     });
-    thread.addLabel(label);
+    if (touched) thread.addLabel(label);
   });
 }
 
-/** Ручний тест одного останнього непрочитаного. */
+/** Ручний тест одного останнього непрочитаного (без відправки в CRM). */
 function dryRunLast() {
   var threads = GmailApp.search("in:inbox is:unread", 0, 1);
   if (!threads.length) {
@@ -63,12 +98,17 @@ function dryRunLast() {
     return;
   }
   var msg = threads[0].getMessages().pop();
+  var sinceMs = Number(
+    PropertiesService.getScriptProperties().getProperty(PROP_SINCE) || 0,
+  );
   Logger.log(
     JSON.stringify(
       {
         from: msg.getFrom(),
         subject: msg.getSubject(),
         id: messageId_(msg),
+        date: msg.getDate().toISOString(),
+        wouldImport: sinceMs ? msg.getDate().getTime() > sinceMs : false,
         preview: String(msg.getPlainBody() || "").slice(0, 200),
       },
       null,
@@ -86,10 +126,8 @@ function shouldSkip_(msg, mailbox) {
   var email = extractEmail_(from).toLowerCase();
   var subject = String(msg.getSubject() || "");
 
-  // Не створювати лід з листів від самого ящика / службових.
   if (mailbox && email === mailbox) return true;
   if (/no[-]?reply|mailer-daemon|postmaster@/i.test(email)) return true;
-  // Коди входу CRM і типові системні теми.
   if (/код\s+входа|one[- ]?time|verification code|otp/i.test(subject))
     return true;
   return false;
@@ -141,7 +179,9 @@ function postLead_(url, key, msg) {
 function messageId_(msg) {
   var raw = "";
   try {
-    raw = String(msg.getHeader("Message-ID") || msg.getHeader("Message-Id") || "");
+    raw = String(
+      msg.getHeader("Message-ID") || msg.getHeader("Message-Id") || "",
+    );
   } catch (e) {
     raw = "";
   }

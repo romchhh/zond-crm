@@ -198,11 +198,52 @@ function saveRecord(PDO $db,array $cfg,array $me,array $body): array {
     if (!empty($me['preview'])) {$me['owner']=false;$me['superAdmin']=false;}
     $permissions=permissions($me);
     if (array_key_exists('action',$body)) {
-        if ($k!=='tasks' || $body['action']!=='delete' || !isset($permissions['tabs']['tasks'])) fail('Недостаточно прав.',403);
-        $rev=$body['rev']??null;if (!is_int($rev)||$rev<1) fail('Проверьте версию задачи.');
-        $stmt=stmt($db,projectCatalog()['removeTask'],[gmdate('Y-m-d\TH:i:s\Z'),relatedId($body['id']??null),$rev,(int)($me['owner']||($me['superAdmin']??false)),$me['id'],json_encode(taskRecipients($db,$me))]);
-        if (!$stmt->rowCount()) fail('Задача изменилась или недоступна для удаления.',409);
-        return ['saved'=>true];
+        if (($body['action']??null)!=='delete') fail('Неизвестное действие.',400);
+        $rev=$body['rev']??null;if (!is_int($rev)||$rev<1) fail('Проверьте версию записи.');
+        $id=relatedId($body['id']??null);
+        if ($k==='tasks') {
+            if (!isset($permissions['tabs']['tasks'])) fail('Недостаточно прав.',403);
+            $stmt=stmt($db,projectCatalog()['removeTask'],[gmdate('Y-m-d\TH:i:s\Z'),$id,$rev,(int)($me['owner']||($me['superAdmin']??false)),$me['id'],json_encode(taskRecipients($db,$me))]);
+            if (!$stmt->rowCount()) fail('Задача изменилась или недоступна для удаления.',409);
+            return ['saved'=>true];
+        }
+        if ($k==='deals') {
+            if (empty($permissions['write']['deals']) || !empty($me['preview'])) fail('Недостаточно прав.',403);
+            return atomic($db,function()use($db,$id,$rev){
+                $old=one($db,'SELECT id,rev,client FROM deals WHERE id=?',[$id]);
+                if (!$old || (int)$old['rev']!==$rev) fail('Заявка уже изменилась. Обновите страницу.',409);
+                $projects=stmt($db,'SELECT id FROM projects WHERE deal=?',[$id])->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($projects as $pid) {
+                    $busy=one($db,'SELECT 1 FROM tasks WHERE project=? AND removed=0 LIMIT 1',[$pid])
+                        || one($db,'SELECT 1 FROM logs l JOIN tasks t ON t.id=l.task WHERE t.project=? LIMIT 1',[$pid])
+                        || one($db,'SELECT 1 FROM project_files WHERE project=? LIMIT 1',[$pid]);
+                    if ($busy) {
+                        stmt($db,'UPDATE projects SET deal=NULL,rev=rev+1 WHERE id=?',[$pid]);
+                        continue;
+                    }
+                    $tasks=stmt($db,'SELECT id FROM tasks WHERE project=?',[$pid])->fetchAll(PDO::FETCH_COLUMN);
+                    foreach ($tasks as $tid) {
+                        stmt($db,'DELETE FROM logs WHERE task=?',[$tid]);
+                        stmt($db,'DELETE FROM task_work_events WHERE task=?',[$tid]);
+                        stmt($db,'DELETE FROM tasks WHERE id=?',[$tid]);
+                    }
+                    stmt($db,'DELETE FROM project_files WHERE project=?',[$pid]);
+                    stmt($db,'DELETE FROM projects WHERE id=?',[$pid]);
+                }
+                stmt($db,'DELETE FROM incoming WHERE deal=?',[$id]);
+                $stmt=stmt($db,'DELETE FROM deals WHERE id=? AND rev=?',[$id,$rev]);
+                if (!$stmt->rowCount()) fail('Заявка уже изменилась. Обновите страницу.',409);
+                $client=$old['client'];
+                if (!one($db,'SELECT 1 FROM deals WHERE client=? LIMIT 1',[$client])
+                    && !one($db,'SELECT 1 FROM projects WHERE client=? LIMIT 1',[$client])
+                    && !one($db,'SELECT 1 FROM legacy_directory_clients WHERE id=?',[$client])
+                    && !one($db,'SELECT 1 FROM client_files WHERE client=? LIMIT 1',[$client])) {
+                    stmt($db,'DELETE FROM clients WHERE id=? AND projectContact=0',[$client]);
+                }
+                return ['saved'=>true];
+            });
+        }
+        fail('Недостаточно прав.',403);
     }
     $selfCreate=($body['rev']??null)===0 && in_array($k,['tasks','projects'],true) && isset($permissions['tabs'][$k]);
     $admin=$me['owner']||($me['superAdmin']??false);
@@ -309,7 +350,6 @@ function saveRecord(PDO $db,array $cfg,array $me,array $body): array {
             if ($k==='deals') {
                 if ($old && $old['client']!==$v['client']) fail('Клиент закреплён за сделкой.');
                 if (!$old && $v['stage']!=='Новый лид') fail('Новый лид должен начать в первой колонке.');
-                if ($v['stage']==='Архив' && !in_array($old['stage']??null,['Закрыта','Архив'],true)) fail('Перед архивированием переведите сделку в этап «Закрыта».');
                 $journal=json_decode($old['history']??'[]',true,512,JSON_THROW_ON_ERROR);
                 $changes=[];
                 foreach (['stage','contract','name','qualification','amount','person','next','follow','reason','source'] as $key) {

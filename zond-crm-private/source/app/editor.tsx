@@ -59,6 +59,7 @@ export function Editor({
   onOpen,
   save,
   removeTask,
+  removeDeal,
   demoMode = false,
 }: {
   db: Data;
@@ -68,6 +69,7 @@ export function Editor({
   onOpen: (e: Edit) => void;
   save: Save;
   removeTask: (task: Row) => Promise<void>;
+  removeDeal: (deal: Row) => Promise<void>;
   demoMode?: boolean;
 }) {
   const { kind: k, row } = edit,
@@ -186,6 +188,7 @@ export function Editor({
     [err, setErr] = useState(""),
     [busy, setBusy] = useState(false);
   const [confirmTaskDelete, setConfirmTaskDelete] = useState(false);
+  const [confirmDealDelete, setConfirmDealDelete] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [tabsEdited, setTabsEdited] = useState(Boolean(row));
   const [viewEdited, setViewEdited] = useState(false);
@@ -704,16 +707,7 @@ export function Editor({
                 ])}
                 {v.qualification === "Неквалифицирован" &&
                   area("reason", "Причина отказа")}
-                {select(
-                  "stage",
-                  "Этап сделки",
-                  stages.filter(
-                    (s) =>
-                      s !== "Архив" ||
-                      row?.stage === "Закрыта" ||
-                      row?.stage === "Архив",
-                  ),
-                )}
+                {select("stage", "Этап сделки", [...stages])}
                 <div className="pair">
                   {field("amount", "Бюджет, ₴", "number", true)}
                   {select("source", "Источник", [...sources])}
@@ -1203,6 +1197,13 @@ export function Editor({
             {confirmTaskDelete && row && <p role="status">
               {assigneeIds(row).length > 1 ? "Задача исчезнет из Ганта всех исполнителей." : "Задача исчезнет из Ганта."} Её часы будут удалены из учёта времени и итогов по проекту.
             </p>}
+            {confirmDealDelete && row && (
+              <p role="status">
+                Заявка «{row.name}» будет удалена вместе с историей обращений.
+                Пустой проект по сделке тоже удалится; проекты с задачами, часами
+                или файлами останутся без привязки к заявке.
+              </p>
+            )}
             {err && (
               <p className="error" role="alert">
                 {err}
@@ -1217,7 +1218,68 @@ export function Editor({
                   setBusy(true);
                   try {await removeTask(row); close();} catch (e) {setErr((e as Error).message);} finally {setBusy(false);}
                 }}>{confirmTaskDelete ? "Подтвердить удаление" : "Удалить задачу"}</button>)}
-            {confirmTaskDelete && <button type="button" className="lightbtn" disabled={busy} onClick={() => setConfirmTaskDelete(false)}>Отмена</button>}
+            {k === "deals" && row && p.canWrite("deals") && !confirmDealDelete && v.stage !== "Архив" && (
+              <button
+                type="button"
+                className="outline"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    await save("deals", row.id, savedRev || row.rev, {
+                      ...v,
+                      stage: "Архив",
+                    });
+                    close();
+                  } catch (e) {
+                    setErr((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                В архив
+              </button>
+            )}
+            {k === "deals" && row && p.canWrite("deals") && (
+              <button
+                type="button"
+                className="outline delete-task"
+                disabled={busy}
+                onClick={async () => {
+                  if (!confirmDealDelete) {
+                    setConfirmDealDelete(true);
+                    return;
+                  }
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    await removeDeal({ ...row, rev: savedRev || row.rev });
+                    close();
+                  } catch (e) {
+                    setErr((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {confirmDealDelete ? "Подтвердить удаление" : "Удалить заявку"}
+              </button>
+            )}
+            {(confirmTaskDelete || confirmDealDelete) && (
+              <button
+                type="button"
+                className="lightbtn"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmTaskDelete(false);
+                  setConfirmDealDelete(false);
+                }}
+              >
+                Отмена
+              </button>
+            )}
 
             <button type="button" className="outline" onClick={close}>
               Закрыть

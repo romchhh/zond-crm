@@ -349,6 +349,34 @@ function WorkspaceBody({
       const fresh=await read(); setDb(fresh.data); setMe(fresh.me); changed("Задача удалена");
     } finally {lock.current=false;}
   }
+  async function removeDeal(deal: Row) {
+    if (lock.current) throw Error("Дождитесь сохранения.");
+    lock.current = true;
+    generation.current++;
+    try {
+      const response = await fetch("/api/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "deals",
+          action: "delete",
+          id: deal.id,
+          rev: deal.rev,
+        }),
+      });
+      if (!response.ok)
+        throw Error(
+          ((await response.json()) as { error?: string }).error ||
+            "Не удалось удалить заявку.",
+        );
+      const fresh = await read();
+      setDb(fresh.data);
+      setMe(fresh.me);
+      changed("Заявка удалена");
+    } finally {
+      lock.current = false;
+    }
+  }
   async function exportClients() {
     if (exporting || !p.has("clients")) return;
     setExporting(true);
@@ -1447,6 +1475,7 @@ function WorkspaceBody({
             me={me}
             save={save}
             removeTask={removeTask}
+            removeDeal={removeDeal}
             close={() => setEdit(null)}
             onOpen={open}
           />
