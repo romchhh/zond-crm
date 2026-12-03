@@ -1,0 +1,4 @@
+{
+  "sql": "WITH crew AS (\n  SELECT value AS id FROM json_each(?)\n), tasks AS (\n  SELECT * FROM main.tasks WHERE id IN (SELECT task FROM task_crew WHERE person IN (SELECT id FROM crew))\n), logs AS (\n  SELECT l.*,t.project AS projectId,t.name AS taskName FROM main.current_time_logs l\n  JOIN main.tasks t ON l.task=t.id WHERE l.person IN (SELECT id FROM crew)\n), projects AS (\n  SELECT * FROM main.projects WHERE id IN (SELECT project FROM work_project_members WHERE person IN (SELECT id FROM crew))\n) ",
+  "roster": "WITH viewer AS (SELECT id,ganttRoles FROM people WHERE id=?) SELECT p.id,p.role,p.superAdmin FROM people p CROSS JOIN viewer v WHERE p.id=v.id OR v.ganttRoles IS NULL OR p.role IN (SELECT value FROM json_each(v.ganttRoles))"
+}

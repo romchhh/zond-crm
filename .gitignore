@@ -1,0 +1,19 @@
+# Local secrets and runtime data — never commit
+zond-crm-private/.env
+zond-crm-private/settings.local.php
+zond-crm-private/data/
+*.sqlite
+auth.key
+last-otp.txt
+
+# Frontend build tooling
+zond-crm-private/source/node_modules/
+zond-crm-private/source/.next/
+zond-crm-private/source/dist/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/

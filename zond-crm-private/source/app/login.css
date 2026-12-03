@@ -1,0 +1,7 @@
+.authPage{min-height:100svh;width:100%;display:grid;place-items:center;padding:24px;background:#f7f7f5}
+.authBox{width:min(420px,100%);background:#fff;border:1px solid #deded9;border-radius:20px;padding:clamp(24px,5vw,40px)}
+.authBox h1{margin:36px 0 8px;font-size:32px;line-height:1.15}.authBox p{line-height:1.5;color:#565650;overflow-wrap:anywhere;margin-bottom:24px}
+.authBox label{display:grid;gap:8px}.authBox input{border:1px solid #bdbdb7;border-radius:9px;padding:13px 14px;color:#222;background:white;width:100%}
+.authSubmit{width:100%;background:#ff692b;color:#241b16;padding:13px;border-radius:9px;margin-top:18px;font-weight:600}
+.authLinks{display:flex;justify-content:space-between;gap:8px;margin-top:18px}.authLinks button{padding:5px 0;text-decoration:underline;text-underline-offset:3px}
+.loginError,.authBox .loginError{color:#982c17}.noaccess button{padding:10px 20px}

@@ -1,0 +1,1 @@
+ALTER TABLE `people` ADD `fullTaskView` integer DEFAULT 0 NOT NULL;

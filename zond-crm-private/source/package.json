@@ -1,0 +1,1 @@
+{"name":"zond-crm","private":true,"version":"1.0.0","scripts":{"build":"node build.mjs"},"dependencies":{"lucide-react":"1.31.0","react":"19.2.6","react-dom":"19.2.6","write-excel-file":"2.3.10","zod":"3.25.76"},"devDependencies":{"esbuild":"0.28.0"}}

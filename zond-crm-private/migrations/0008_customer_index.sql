@@ -1,0 +1,1 @@
+CREATE INDEX `deals_customer_conversion` ON `deals` (`client`,`converted`);
