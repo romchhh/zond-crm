@@ -14,7 +14,7 @@ export const channelHelp: Record<Channel, string> = {
   Instagram:
     "Для профессионального аккаунта укажите callback /instagram в Meta и подпишитесь на messages. Приёмнику нужны META_APP_SECRET, META_VERIFY_TOKEN и INSTAGRAM_ACCOUNT_ID.",
   Почта:
-    "Для входящих писем направьте webhook Postmark на /email. Используйте Basic Auth: пользователь inbound и пароль EMAIL_SECRET. Это отдельный канал от отправки кодов входа.",
+    "Для Gmail (zond.agency@gmail.com) поставьте Google Apps Script из docs/examples/gmail-to-crm.gs — он шлёт письма на /api/intake. Альтернатива: Postmark inbound → Worker /email (Basic inbound:EMAIL_SECRET). Это отдельный канал от отправки кодов входа.",
   Телефон:
     "Настройте адаптер АТС для передачи входящих звонков на /phone с Bearer PHONE_SECRET. Передавайте идентификатор звонка и контактный номер.",
 };

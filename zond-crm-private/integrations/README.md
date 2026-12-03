@@ -33,7 +33,7 @@ chmod +x docs/examples/send-site-lead.sh
 
 - **Telegram** — webhook на `/telegram`, `secret_token` = `TELEGRAM_SECRET`. Личный чат бота; для business — `TELEGRAM_BUSINESS_USER_ID`; группа лидов — `TELEGRAM_LEADS_GROUP`.
 - **Instagram** — `/instagram` как Meta callback, подпись `X-Hub-Signature-256`, событие `messages`.
-- **Почта** — Postmark inbound на `/email` (Basic `inbound:EMAIL_SECRET`).
+- **Почта** — для Gmail (`zond.agency@gmail.com`): [Google Apps Script](../../docs/GMAIL-INTAKE.md) → `/api/intake`. Альтернатива: Postmark inbound на `/email` (Basic `inbound:EMAIL_SECRET`).
 - **Сайт** — JSON на `/site` с Bearer `SITE_SECRET` (или сразу на CRM `/api/intake` с ключом канала «Сайт»).
 - **Телефон** — АТС → `/phone` с `PHONE_SECRET`.
 

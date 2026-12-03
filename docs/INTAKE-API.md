@@ -61,7 +61,7 @@ curl -sS -X POST 'https://crm.zond.agency/api/intake?check=1' \
 | `Сайт` | Форми на сайті / лендінгу | per-channel «Сайт» або legacy |
 | `Telegram` | Бот / Business / група лідів | ключ Telegram |
 | `Instagram` | Direct (через Meta webhook → relay) | ключ Instagram |
-| `Почта` | Inbound email (Postmark тощо) | ключ Почта |
+| `Почта` | Gmail (`docs/GMAIL-INTAKE.md`) або Postmark inbound | ключ Почта |
 | `Телефон` | Віртуальна АТС | ключ Телефон |
 
 Ключ **прив’язаний до каналу**: ключ «Сайт» не прийме `source: "Telegram"`.  
