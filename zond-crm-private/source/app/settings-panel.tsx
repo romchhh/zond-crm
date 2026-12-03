@@ -1,7 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { PreferenceForm, type SavePreferences } from "./preference-form";
-import { X, KeyRound, Plug, UserRound, Palette, Building2 } from "lucide-react";
+import {
+  X,
+  KeyRound,
+  Plug,
+  UserRound,
+  Palette,
+  Building2,
+  BookOpen,
+  ExternalLink,
+} from "lucide-react";
 import { access, pages, type Viewer } from "@/lib/access";
 import {
   channelNames,
@@ -171,6 +180,34 @@ export function SettingsPanel({
             />
           ) : (
             <>
+              <section className="setting-box intake-docs">
+                <h3>
+                  <BookOpen size={16} aria-hidden /> Документация Intake API
+                </h3>
+                <p>
+                  Как передавать лиды с сайта, Telegram-бота, Instagram, почты и
+                  АТС: поля запроса, ключи каналов, примеры{" "}
+                  <code>curl</code>, Node.js и PHP.
+                </p>
+                <p className="intake-docs-actions">
+                  <a
+                    className="lightbtn"
+                    href="/docs/intake.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Открыть документацию <ExternalLink size={14} aria-hidden />
+                  </a>
+                  <a
+                    className="textlink"
+                    href="https://github.com/romchhh/zond-crm/blob/main/docs/INTAKE-API.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Исходник на GitHub
+                  </a>
+                </p>
+              </section>
               <label className="field">
                 Канал
                 <select

@@ -1,5 +1,6 @@
 # Local secrets and runtime data — never commit
 zond-crm-private/.env
+zond-crm-private/.env.intake
 zond-crm-private/settings.local.php
 zond-crm-private/data/
 *.sqlite

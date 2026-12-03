@@ -1,13 +1,40 @@
 # Приём заявок ZOND
-Приватная CRM принимает нормализованное событие методом POST на /api/intake. Для доступа серверу-отправителю нужны ключ CRM_INGEST_KEY из закрытых настроек CRM. Ключ передаётся только сервером. Повторная доставка одного события возвращает существующую сделку. Сообщения в одном диалоге прикрепляются к открытой сделке. После закрытия новое обращение создаёт следующую сделку того же клиента.
 
-## Публичный приёмник
-relay.mjs — отдельный модуль Cloudflare Worker с адресами /telegram, /instagram, /email, /site и /phone. Для подключения канала разместите его на HTTPS-домене и задайте секреты окружения. CRM_URL — адрес приватной CRM, CRM_INGEST_KEY — её ключ. Связь с аккаунтами активируется у каждого провайдера отдельно.
+Полная спецификация API: **[docs/INTAKE-API.md](../../docs/INTAKE-API.md)**.
 
-- Telegram: у webhook бота задайте /telegram и secret_token, равный TELEGRAM_SECRET. Принимаются входящие сообщения в личном чате бота. Для бизнес-аккаунта подключите бота с правом получать сообщения и задайте TELEGRAM_BUSINESS_USER_ID владельца для исключения исходящих сообщений. Для отдельной группы входящих заявок задайте TELEGRAM_LEADS_GROUP. Автоматические сообщения других ботов требуют интеграции непосредственно с источником.
-- Instagram: задайте META_APP_SECRET, META_VERIFY_TOKEN и INSTAGRAM_ACCOUNT_ID. Укажите /instagram как callback Meta для профессионального аккаунта и подпишитесь на событие messages. Приёмник проверяет подпись и получателя, исключает исходящие сообщения.
-- Почта: входящий поток Postmark отправляет на /email поля MessageID, FromFull, Subject и TextBody. Задайте Basic Auth с именем inbound и паролем EMAIL_SECRET. Включайте пересылку только писем, относящихся к заявкам.
-- Сайт: обработчик формы отправляет на /site JSON с event_id, client, contact, name, body. Передайте SITE_SECRET в Authorization Bearer. Ключ хранится на сервере. Для рекламной формы, которая также рассылает копии в Telegram и почту, основным источником можно назначить саму форму.
-- Телефон: адаптер виртуальной АТС передаёт на /phone нормализованные данные входящего звонка, используя PHONE_SECRET в Authorization Bearer. Пример полей: event_id — стабильный ID события АТС, thread_id — номер клиента, client и contact — номер звонящего, body — отвечен или пропущен, at — дата в ISO 8601. Формат уведомления и авторизация самой АТС зависят от оператора.
+Приватная CRM принимает нормализованное событие методом `POST` на `/api/intake`.  
+Авторизация: `Authorization: Bearer <ключ>`. Ключ выпускается в CRM → Интеграции → API-ключи (отдельно для Сайт / Telegram / Instagram / Почта / Телефон) или задаётся как legacy `ZOND_INGEST_KEY` в `.env`.
 
-Каждый источник проверяется входящим тестовым обращением из подключённого аккаунта. Подключение к аккаунтам и отправка сообщений из CRM выполняются отдельно.
+Повторная доставка одного `event_id` возвращает существующую сделку. Сообщения с одним `thread_id` прикрепляются к открытой сделке. После закрытия новое обращение создаёт следующую сделку того же клиента.
+
+## Быстрая проверка
+
+```bash
+# ключи локально: zond-crm-private/.env.intake
+chmod +x docs/examples/send-site-lead.sh
+./docs/examples/send-site-lead.sh
+```
+
+## Публичный приёмник (`relay.mjs`)
+
+`relay.mjs` — Cloudflare Worker с путями `/telegram`, `/instagram`, `/email`, `/site`, `/phone`.  
+Секреты окружения:
+
+| Secret | Назначение |
+| --- | --- |
+| `CRM_URL` | `https://crm.zond.agency` |
+| `CRM_INGEST_KEY` или `CRM_KEY_SITE` / `CRM_KEY_TELEGRAM` / … | Bearer для `/api/intake` |
+| `TELEGRAM_SECRET` | `secret_token` webhook бота |
+| `META_APP_SECRET`, `META_VERIFY_TOKEN`, `INSTAGRAM_ACCOUNT_ID` | Instagram |
+| `EMAIL_SECRET` | Basic Auth Postmark inbound |
+| `SITE_SECRET` / `PHONE_SECRET` | Bearer для `/site` и `/phone` |
+
+### Каналы
+
+- **Telegram** — webhook на `/telegram`, `secret_token` = `TELEGRAM_SECRET`. Личный чат бота; для business — `TELEGRAM_BUSINESS_USER_ID`; группа лидов — `TELEGRAM_LEADS_GROUP`.
+- **Instagram** — `/instagram` как Meta callback, подпись `X-Hub-Signature-256`, событие `messages`.
+- **Почта** — Postmark inbound на `/email` (Basic `inbound:EMAIL_SECRET`).
+- **Сайт** — JSON на `/site` с Bearer `SITE_SECRET` (или сразу на CRM `/api/intake` с ключом канала «Сайт»).
+- **Телефон** — АТС → `/phone` с `PHONE_SECRET`.
+
+Каждый источник проверяйте тестовым обращением. Подключение аккаунтов и ответы из CRM настраиваются отдельно.

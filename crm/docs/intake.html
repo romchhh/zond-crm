@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ZOND CRM — Intake API</title>
+  <link rel="icon" href="/favicon.svg"/>
+  <style>
+    :root { --text:#1c1916; --muted:#6b6560; --line:#e4e1da; --bg:#f7f5f1; --card:#fff; --accent:#9e3d12; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text); background:var(--bg); }
+    main { max-width:720px; margin:0 auto; padding:32px 20px 64px; }
+    header { display:flex; align-items:center; gap:14px; margin-bottom:28px; }
+    header img { width:96px; height:auto; }
+    h1 { margin:0; font-size:1.55rem; letter-spacing:-.02em; }
+    .lead { color:var(--muted); margin:6px 0 0; }
+    section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 18px 8px; margin:0 0 16px; }
+    h2 { margin:0 0 10px; font-size:1.05rem; }
+    h3 { margin:16px 0 8px; font-size:.95rem; }
+    p, li { color:var(--text); }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.82rem; }
+    code { background:#f1eee8; padding:.1em .35em; border-radius:4px; }
+    pre { background:#1c1916; color:#f4f1ea; padding:14px; border-radius:10px; overflow:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.92rem; margin:8px 0 14px; }
+    th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; }
+    a { color:var(--accent); }
+    .back { display:inline-block; margin-bottom:18px; color:var(--muted); text-decoration:none; }
+    .back:hover { color:var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← Вернуться в CRM</a>
+  <header>
+    <img src="/brand/zond.svg" alt="ZOND"/>
+    <div>
+      <h1>Intake API</h1>
+      <p class="lead">Передача лидов с сайта, бота, Instagram, почты и АТС</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>Endpoint</h2>
+    <pre>POST https://crm.zond.agency/api/intake</pre>
+    <p>Заголовок: <code>Authorization: Bearer &lt;ключ_канала&gt;</code><br/>
+    <code>Content-Type: application/json</code></p>
+    <p>Проверка ключа без создания сделки:</p>
+    <pre>POST /api/intake?check=1
+{"source":"Сайт"}</pre>
+  </section>
+
+  <section>
+    <h2>Быстрый пример (сайт)</h2>
+    <pre>curl -X POST https://crm.zond.agency/api/intake \
+  -H "Authorization: Bearer zond_…" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "Сайт",
+    "event_id": "web-001",
+    "thread_id": "email:client@example.com",
+    "client": "Example Studio",
+    "contact": "+380501112233",
+    "name": "Заявка с формы",
+    "body": "Нужен брендинг"
+  }'</pre>
+    <p>Ответы: <code>201</code> — новая сделка, <code>200</code> — повтор <code>event_id</code>, <code>401</code> — ключ/канал, <code>429</code> — лимит.</p>
+  </section>
+
+  <section>
+    <h2>Каналы <code>source</code></h2>
+    <table>
+      <thead><tr><th>source</th><th>Назначение</th></tr></thead>
+      <tbody>
+        <tr><td><code>Сайт</code></td><td>Формы на сайте / лендинге</td></tr>
+        <tr><td><code>Telegram</code></td><td>Бот / Business / группа лидов</td></tr>
+        <tr><td><code>Instagram</code></td><td>Direct через Meta webhook</td></tr>
+        <tr><td><code>Почта</code></td><td>Inbound email (Postmark и т.п.)</td></tr>
+        <tr><td><code>Телефон</code></td><td>Виртуальная АТС</td></tr>
+      </tbody>
+    </table>
+    <p>Ключ привязан к каналу. Общий <code>ZOND_INGEST_KEY</code> (≥32 символов) работает для всех включённых каналов.</p>
+  </section>
+
+  <section>
+    <h2>Поля</h2>
+    <table>
+      <thead><tr><th>Поле</th><th>Обяз.</th><th>Описание</th></tr></thead>
+      <tbody>
+        <tr><td><code>source</code></td><td>да</td><td>Канал из таблицы выше</td></tr>
+        <tr><td><code>event_id</code></td><td>да</td><td>Уникальный ID события (идемпотентность)</td></tr>
+        <tr><td><code>client</code></td><td>да</td><td>Компания / имя клиента</td></tr>
+        <tr><td><code>name</code></td><td>да</td><td>Название обращения</td></tr>
+        <tr><td><code>thread_id</code></td><td>нет</td><td>ID диалога — склеивает сообщения в открытую сделку</td></tr>
+        <tr><td><code>contact</code></td><td>нет</td><td>Телефон, @username, email</td></tr>
+        <tr><td><code>body</code></td><td>нет</td><td>Текст заявки</td></tr>
+        <tr><td><code>at</code></td><td>нет</td><td>ISO 8601, например <code>2026-12-03T10:15:00Z</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Где взять ключ</h2>
+    <ol>
+      <li>Войдите как суперадмин → аватар → <strong>API-ключи</strong>.</li>
+      <li>Выберите канал → «Выпустить ключ» → скопируйте значение сразу.</li>
+      <li>Храните ключ только на сервере (сайт, Worker, бот) — не во фронтенде.</li>
+    </ol>
+    <p>Полная спецификация с примерами Node.js / PHP и Cloudflare Worker:
+      <a href="https://github.com/romchhh/zond-crm/blob/main/docs/INTAKE-API.md">docs/INTAKE-API.md на GitHub</a>.
+    </p>
+  </section>
+</main>
+</body>
+</html>
