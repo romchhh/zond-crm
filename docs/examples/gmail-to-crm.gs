@@ -1,38 +1,23 @@
 /**
- * ZOND CRM — лише НОВІ листи з Gmail → ліди (джерело «Почта»).
+ * ZOND CRM — нові листи з Gmail → ліди (джерело «Почта»).
  *
  * Налаштування (один раз):
- * 1. Відкрийте https://script.google.com під акаунтом zond.agency@gmail.com
- * 2. New project → вставте цей код → збережіть як «ZOND Gmail → CRM»
- * 3. Project Settings → Script properties → Add:
+ * 1. https://script.google.com під zond.agency@gmail.com
+ * 2. New project → вставте цей код → «ZOND Gmail → CRM»
+ * 3. Project Settings → Script properties:
  *      CRM_INTAKE_URL  = https://crm.zond.agency/api/intake
- *      CRM_KEY_EMAIL   = <ключ каналу «Почта» з CRM → Інтеграції або .env.intake>
+ *      CRM_KEY_EMAIL   = <ключ каналу «Почта»>
  *      MAILBOX         = zond.agency@gmail.com   (необовʼязково)
- * 4. Run → armFromNow  ← важливо: фіксує «з цієї миті», старі листи НЕ імпортуються
- * 5. Дозвольте доступ до Gmail і зовнішніх запитів
- * 6. Triggers → Add trigger:
- *      Function: syncInbox
- *      Event source: Time-driven
- *      Every minute (або кожні 5 хв)
+ * 4. Run → syncInbox → дозвольте Gmail + зовнішні запити
+ * 5. Triggers → syncInbox → Time-driven → Every minute
  *
- * Старі листи в Inbox ігноруються. У CRM потрапляють лише повідомлення новіші
- * за мітку часу після armFromNow (або після першого запуску syncInbox).
+ * У CRM потрапляють лише листи молодші за 10 хвилин (не реклама / social / forums).
+ * Мітка ZOND-CRM = уже оброблено. Відкритий лист теж імпортується, якщо ще свіжий.
  */
 
 var LABEL_NAME = "ZOND-CRM";
+var MAX_AGE_MIN = 10;
 var MAX_PER_RUN = 20;
-var PROP_SINCE = "SYNC_SINCE_MS";
-
-function armFromNow() {
-  var props = PropertiesService.getScriptProperties();
-  var now = Date.now();
-  props.setProperty(PROP_SINCE, String(now));
-  Logger.log(
-    "Синхронізація з " +
-      new Date(now).toISOString() +
-      ". Старі листи в CRM не підуть.",
-  );
-}
 
 function syncInbox() {
   var props = PropertiesService.getScriptProperties();
@@ -50,57 +35,43 @@ function syncInbox() {
     );
   }
 
-  var sinceMs = Number(props.getProperty(PROP_SINCE) || 0);
-  if (!sinceMs) {
-    // Перший запуск без armFromNow — ставимо «зараз» і нічого не імпортуємо.
-    armFromNow();
-    Logger.log("Перший запуск: watermark встановлено, чекаємо нові листи.");
-    return;
-  }
-
   var label = ensureLabel_(LABEL_NAME);
-  var threads = GmailApp.search(
-    "in:inbox is:unread -label:" + LABEL_NAME,
-    0,
-    MAX_PER_RUN,
-  );
+  var query =
+    "in:inbox newer_than:" +
+    MAX_AGE_MIN +
+    "m -label:" +
+    LABEL_NAME +
+    " -category:promotions -category:social -category:forums -category:updates";
+  var threads = GmailApp.search(query, 0, MAX_PER_RUN);
+  var cutoff = Date.now() - MAX_AGE_MIN * 60 * 1000;
 
   threads.forEach(function (thread) {
-    var messages = thread.getMessages();
-    var touched = false;
-    messages.forEach(function (msg) {
-      if (msg.isInTrash() || !msg.isUnread()) return;
-      var when = msg.getDate().getTime();
-      if (when <= sinceMs) {
-        // Старе непрочитане — не лід, лише прибираємо з черги.
-        msg.markRead();
-        touched = true;
-        return;
-      }
-      if (shouldSkip_(msg, mailbox)) {
-        msg.markRead();
-        touched = true;
-        return;
-      }
+    var imported = false;
+    thread.getMessages().forEach(function (msg) {
+      if (msg.isInTrash()) return;
+      if (msg.getDate().getTime() < cutoff) return;
+      if (shouldSkip_(msg, mailbox)) return;
       postLead_(url, key, msg);
-      msg.markRead();
-      touched = true;
+      imported = true;
     });
-    if (touched) thread.addLabel(label);
+    if (imported) thread.addLabel(label);
   });
 }
 
-/** Ручний тест одного останнього непрочитаного (без відправки в CRM). */
+/** Перевірка без відправки в CRM. */
 function dryRunLast() {
-  var threads = GmailApp.search("in:inbox is:unread", 0, 1);
+  var query =
+    "in:inbox newer_than:" +
+    MAX_AGE_MIN +
+    "m -label:" +
+    LABEL_NAME +
+    " -category:promotions -category:social -category:forums -category:updates";
+  var threads = GmailApp.search(query, 0, 1);
   if (!threads.length) {
-    Logger.log("Немає непрочитаних у Inbox");
+    Logger.log("Немає свіжих листів за " + MAX_AGE_MIN + " хв (без реклами)");
     return;
   }
   var msg = threads[0].getMessages().pop();
-  var sinceMs = Number(
-    PropertiesService.getScriptProperties().getProperty(PROP_SINCE) || 0,
-  );
   Logger.log(
     JSON.stringify(
       {
@@ -108,7 +79,7 @@ function dryRunLast() {
         subject: msg.getSubject(),
         id: messageId_(msg),
         date: msg.getDate().toISOString(),
-        wouldImport: sinceMs ? msg.getDate().getTime() > sinceMs : false,
+        ageSec: Math.round((Date.now() - msg.getDate().getTime()) / 1000),
         preview: String(msg.getPlainBody() || "").slice(0, 200),
       },
       null,
@@ -125,11 +96,24 @@ function shouldSkip_(msg, mailbox) {
   var from = String(msg.getFrom() || "");
   var email = extractEmail_(from).toLowerCase();
   var subject = String(msg.getSubject() || "");
+  var raw = "";
+
+  try {
+    raw = String(msg.getRawContent() || "").slice(0, 8000);
+  } catch (e) {
+    raw = "";
+  }
 
   if (mailbox && email === mailbox) return true;
-  if (/no[-]?reply|mailer-daemon|postmaster@/i.test(email)) return true;
-  if (/код\s+входа|one[- ]?time|verification code|otp/i.test(subject))
+  if (/no[-]?reply|mailer-daemon|postmaster@|bounce@/i.test(email)) return true;
+  if (/код\s+входа|one[- ]?time|verification code|\botp\b/i.test(subject))
     return true;
+  // Реклама / розсилки
+  if (/^\[?(unsubscribe|advertisement|promo|newsletter|рассылк)/i.test(subject))
+    return true;
+  if (/List-Unsubscribe:/i.test(raw)) return true;
+  if (/Precedence:\s*(bulk|list|junk)/i.test(raw)) return true;
+  if (/X-Campaign|X-Mailer-LITE|List-Id:/i.test(raw)) return true;
   return false;
 }
 
