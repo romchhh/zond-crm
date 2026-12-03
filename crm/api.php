@@ -6,7 +6,7 @@ header('X-Content-Type-Options: nosniff'); header('Vary: Cookie');
 $private=dirname(__DIR__).'/zond-crm-private';
 function respond(array $r,int $status=200): void {http_response_code($status);echo json_encode($r,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);}
 try {
-    require $private.'/backend.php';require $private.'/env.php';require $private.'/auth.php';require $private.'/workspace.php';require $private.'/intake.php';require $private.'/materials.php';require $private.'/channel-settings.php';
+    require $private.'/backend.php';require $private.'/env.php';require $private.'/auth.php';require $private.'/workspace.php';require $private.'/intake.php';require $private.'/ringostat.php';require $private.'/materials.php';require $private.'/channel-settings.php';
     loadEnvFile($private.'/.env');
     $cfg=require $private.'/settings.defaults.php';
     $cfg=array_replace($cfg,envConfig());
@@ -25,10 +25,11 @@ try {
     $expectedHost=strtolower((string)$host).($expectedPort?':'.$expectedPort:'');
     if ($requestHost!==$expectedHost && $requestHost!==strtolower((string)$host)) fail('Некорректный домен.',403);
     if ($secure && (empty($_SERVER['HTTPS']) || strtolower((string)$_SERVER['HTTPS'])==='off')) fail('Откройте CRM по HTTPS.',403);
-    $allowed=['/api/auth/request'=>'POST','/api/auth/verify'=>'POST','/api/auth/logout'=>'POST','/api/preferences'=>'POST','/api/settings'=>'GET POST','/api/materials'=>'GET POST','/api/workspace'=>'GET POST','/api/intake'=>'POST'];
+    $allowed=['/api/auth/request'=>'POST','/api/auth/verify'=>'POST','/api/auth/logout'=>'POST','/api/preferences'=>'POST','/api/settings'=>'GET POST','/api/materials'=>'GET POST','/api/workspace'=>'GET POST','/api/intake'=>'POST','/api/ringostat'=>'POST'];
     if (!isset($allowed[$path])) fail('Страница не найдена.',404);
     if (!in_array($method,explode(' ',$allowed[$path]),true)) fail('Метод не поддерживается.',405);
-    if ($method==='POST' && $path!=='/api/intake' && ($_SERVER['HTTP_ORIGIN']??'')!==$origin) fail('Неверный источник запроса.',403);
+    $publicIntake=in_array($path,['/api/intake','/api/ringostat'],true);
+    if ($method==='POST' && !$publicIntake && ($_SERVER['HTTP_ORIGIN']??'')!==$origin) fail('Неверный источник запроса.',403);
     $dir=$private.'/data'; $db=connectDb($dir);
     require $private.'/initialize-workspace.php';
     initializeWorkspace($db);
@@ -60,6 +61,11 @@ try {
         takeIntakeLimit($db,$src,$ip,$now);
         if (($_GET['check']??'')==='1') {respond(['ok'=>true,'source'=>$src]);return;}
         [$out,$status]=receiveLead($db,$payload);respond($out,$status);
+    } elseif ($path==='/api/ringostat') {
+        if (!acceptPhoneIntakeAuth($db,$cfg)) fail('Нет доступа к каналу.',401);
+        takeIntakeLimit($db,'Телефон',$ip,$now);
+        if (($_GET['check']??'')==='1') {respond(['ok'=>true,'source'=>'Телефон','adapter'=>'ringostat']);return;}
+        [$out,$status]=receiveRingostat($db,apiPayload());respond($out,$status);
     } else {
         $me=sessionViewer($db,$cfg,$token); if (!$me) fail('Войдите по email.',401);
         if ($path==='/api/preferences') {if(!empty($_GET['viewAs'])) fail('Меняйте настройки в собственном профиле.',403);respond(savePreferences($db,$me,apiPayload()));return;}

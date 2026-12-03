@@ -1,6 +1,6 @@
 "use client";
 import { isAssigned } from "@/lib/assignment";
-import { telegramHandle, telegramUrl } from "@/lib/clients";
+import { phoneHref, telegramHandle, telegramUrl } from "@/lib/clients";
 import { useState, type ReactNode, type MouseEvent } from "react";
 import {
   ArrowUpRight,
@@ -56,6 +56,25 @@ export function TelegramContact({
       onMouseDown={stop}
     >
       @{handle}
+    </a>
+  );
+}
+
+/** Clickable phone → tel:… */
+export function PhoneContact({
+  value,
+  className = "phone-link",
+}: {
+  value?: string | null;
+  className?: string;
+}) {
+  if (!value) return null;
+  const href = phoneHref(value);
+  if (!href) return <span>{value}</span>;
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  return (
+    <a className={className} href={href} onClick={stop} onMouseDown={stop}>
+      {value}
     </a>
   );
 }
@@ -647,6 +666,9 @@ export function DealTable({
                       )}
                       {tg && (
                         <TelegramContact value={c?.contact} className="tg-link" />
+                      )}
+                      {!tg && phoneHref(c?.phone || c?.contact) && (
+                        <PhoneContact value={c?.phone || c?.contact} />
                       )}
                     </div>
                   </div>

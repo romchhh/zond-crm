@@ -24,6 +24,18 @@ export function telegramUrl(handle: string): string {
   return "https://t.me/" + handle.replace(/^@/, "");
 }
 
+/** Digits for tel: link; returns null if not a phone-like value. */
+export function phoneHref(value?: string | null): string | null {
+  if (!value) return null;
+  const raw = value.trim();
+  if (telegramHandle(raw)) return null;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return null;
+  const digits = raw.replace(/\D+/g, "");
+  if (digits.length < 7 || digits.length > 15) return null;
+  if (!/^[\d\s()+.\-]+$/.test(raw)) return null;
+  return "tel:+" + digits.replace(/^00/, "").replace(/^0(?=\d{9}$)/, "380");
+}
+
 export function clientContacts(client: ContactFields) {
   const fields = {
     contactPerson: client.contactPerson ?? "",

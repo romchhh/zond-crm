@@ -34,7 +34,7 @@ import {
 } from "@/lib/access";
 import { isArtDirector, productionRole } from "@/lib/gantt-roles";
 import { clock, slots, isActual, isTaskTime, firstHour, lastHour } from "@/lib/hours";
-import { find, Chip, TelegramContact } from "./views";
+import { find, Chip, TelegramContact, PhoneContact } from "./views";
 export const singular: Record<Kind, string> = {
   people: "участник",
   clients: "клиент",
@@ -695,7 +695,13 @@ export function Editor({
                 <div className="pair">
                   <label className="field">
                     Телефон
-                    <input type="tel" readOnly value={leadContact.phone} />
+                    {leadContact.phone ? (
+                      <span className="field-static">
+                        <PhoneContact value={leadContact.phone} />
+                      </span>
+                    ) : (
+                      <input type="tel" readOnly value="" />
+                    )}
                   </label>
                   <label className="field">
                     Email

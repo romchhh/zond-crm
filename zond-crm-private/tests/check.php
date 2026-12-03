@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../backend.php';require __DIR__.'/../env.php';require __DIR__.'/../auth.php';require __DIR__.'/../workspace.php';require __DIR__.'/../intake.php';require __DIR__.'/../materials.php';require __DIR__.'/../channel-settings.php';
+require __DIR__.'/../backend.php';require __DIR__.'/../env.php';require __DIR__.'/../auth.php';require __DIR__.'/../workspace.php';require __DIR__.'/../intake.php';require __DIR__.'/../ringostat.php';require __DIR__.'/../materials.php';require __DIR__.'/../channel-settings.php';
 function respond(array $r,int $status=200): void {echo json_encode($r,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);}
 function ok($v,string $name):void {if(!$v) throw new RuntimeException($name);echo "OK $name\n";}
 function denied(callable $f,int $status,string $name):void{try{$f();}catch(HttpError $e){ok($e->getCode()===$status,$name);return;}throw new RuntimeException($name);}
@@ -237,6 +237,16 @@ try {
     denied(function() use($db,$previewMember,$dir){ob_start();try{materials($db,$previewMember,$dir,'POST');}finally{ob_end_clean();}},403,'preview cannot upload project materials');
     $_GET=['project'=>'project'];
     denied(function() use($db,$owner,$dir){ob_start();try{materials($db,$owner,$dir,'POST');}finally{ob_end_clean();}},400,'project materials reject client URL updates');
+    $ring=mapRingostatToLead([
+        'call_id'=>'rs-1','caller'=>'380501112233','full_num'=>'+380501112233','type'=>'in',
+        'status'=>'PROPER','dialog'=>41,'waiting'=>3,'source'=>'google','medium'=>'cpc',
+        'campaign'=>'brand','landing'=>'https://zond.agency/','last_page'=>'https://zond.agency/contacts',
+        'date'=>'2026-12-03 16:00:00','recording_wav'=>'https://example.test/rec.wav',
+    ]);
+    ok($ring['source']==='Телефон' && $ring['contact']==='+380501112233' && str_contains($ring['body'],'UTM:'),'ringostat maps call to phone lead');
+    ok(mapRingostatToLead(['call_id'=>'out-1','caller'=>'380501112233','type'=>'out'])===null,'ringostat ignores outbound');
+    [$ringDeal,$ringStatus]=receiveLead($db,$ring);
+    ok($ringStatus===201 && one($db,'SELECT phone FROM clients WHERE channel_key=?',['Телефон/'.$ring['thread_id']])['phone']==='+380501112233','ringostat lead stores phone');
     $drop=['source'=>'Telegram','event_id'=>'drop-1','thread_id'=>'drop-thread','client'=>'Drop Client','contact'=>'@drop','name'=>'Удаляемый лид'];
     [$dropped]=receiveLead($db,$drop);
     $dropRow=array_values(array_filter(workspace($db,$owner)['data']['deals'],fn($d)=>$d['id']===$dropped['id']))[0];

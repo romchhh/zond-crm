@@ -3,7 +3,7 @@ Options -Indexes
 RewriteEngine On
 RewriteCond %{HTTP:Authorization} .
 RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-RewriteRule ^api/(auth/(request|verify|logout)|preferences|settings|materials|workspace|intake)/?$ api.php [END]
+RewriteRule ^api/(auth/(request|verify|logout)|preferences|settings|materials|workspace|intake|ringostat)/?$ api.php [END]
 # SPA routes for CRM sections
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

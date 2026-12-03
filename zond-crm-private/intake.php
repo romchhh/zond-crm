@@ -14,7 +14,11 @@ function receiveLead(PDO $db,array $v): array {
         $client=one($db,'SELECT id FROM clients WHERE channel_key=?',[$thread])['id']??null;
         if (!$client) {
             $client=bin2hex(random_bytes(16));
-            stmt($db,"INSERT INTO clients(id,created,name,contact,notes,channel_key) VALUES(?,?,?,?,'',?)",[$client,kyivDay(),$clientName,$contact,$thread]);
+            $phone='';
+            if ($contact!=='' && preg_match('/^\+?[\d\s().-]{7,}$/u',$contact) && strlen(preg_replace('/\D+/','',$contact)??'')>=7) {
+                $phone=$contact;
+            }
+            stmt($db,"INSERT INTO clients(id,created,name,contact,notes,channel_key,phone) VALUES(?,?,?,?,'',?,?)",[$client,kyivDay(),$clientName,$contact,$thread,$phone]);
         }
         $deal=one($db,"SELECT id FROM deals WHERE client=? AND stage NOT IN ('В работе','Закрыта','Архив') ORDER BY rowid DESC LIMIT 1",[$client])['id']??null;
         if (!$deal) {

@@ -17,7 +17,7 @@ chmod +x docs/examples/send-site-lead.sh
 
 ## Публичный приёмник (`relay.mjs`)
 
-`relay.mjs` — Cloudflare Worker с путями `/telegram`, `/instagram`, `/email`, `/site`, `/phone`.  
+`relay.mjs` — Cloudflare Worker с путями `/telegram`, `/instagram`, `/email`, `/site`, `/phone`, `/ringostat`.  
 Секреты окружения:
 
 | Secret | Назначение |
@@ -28,6 +28,7 @@ chmod +x docs/examples/send-site-lead.sh
 | `META_APP_SECRET`, `META_VERIFY_TOKEN`, `INSTAGRAM_ACCOUNT_ID` | Instagram |
 | `EMAIL_SECRET` | Basic Auth Postmark inbound |
 | `SITE_SECRET` / `PHONE_SECRET` | Bearer для `/site` и `/phone` |
+| `RINGOSTAT_SECRET` | Опційно для `/ringostat` (інакше `PHONE_SECRET`) |
 
 ### Каналы
 
@@ -35,6 +36,6 @@ chmod +x docs/examples/send-site-lead.sh
 - **Instagram** — `/instagram` как Meta callback, подпись `X-Hub-Signature-256`, событие `messages`.
 - **Почта** — для Gmail (`zond.agency@gmail.com`): [Google Apps Script](../../docs/GMAIL-INTAKE.md) → `/api/intake`. Альтернатива: Postmark inbound на `/email` (Basic `inbound:EMAIL_SECRET`).
 - **Сайт** — JSON на `/site` с Bearer `SITE_SECRET` (или сразу на CRM `/api/intake` с ключом канала «Сайт»).
-- **Телефон** — АТС → `/phone` с `PHONE_SECRET`.
+- **Телефон** — Ringostat webhook → CRM `/api/ringostat` ([docs/RINGOSTAT-INTAKE.md](../../docs/RINGOSTAT-INTAKE.md)); або Worker `/ringostat` / `/phone` з `PHONE_SECRET`.
 
 Каждый источник проверяйте тестовым обращением. Подключение аккаунтов и ответы из CRM настраиваются отдельно.

@@ -12,7 +12,7 @@ import { TimeReport } from "./time-report";
 import { SalesArchive } from "./sales-archive";
 import { matchingProjects } from "./project-picker";
 import { customers, production } from "@/lib/production";
-import { clientContacts, telegramHandle } from "@/lib/clients";
+import { clientContacts, phoneHref, telegramHandle } from "@/lib/clients";
 import { pathFor, routeFromPath, syncRoute } from "@/lib/routes";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -90,6 +90,7 @@ import {
   SectionTitle,
   SymbolBox,
   TelegramContact,
+  PhoneContact,
   find,
 } from "./views";
 import {
@@ -965,6 +966,12 @@ function WorkspaceBody({
                           {telegramHandle(client?.contact) && (
                             <TelegramContact value={client?.contact} />
                           )}
+                          {!telegramHandle(client?.contact) &&
+                            phoneHref(client?.phone || client?.contact) && (
+                              <PhoneContact
+                                value={client?.phone || client?.contact}
+                              />
+                            )}
                         </td>
                         <td>
                           <time dateTime={leadMoment(d, db.incoming)}>
@@ -1077,6 +1084,12 @@ function WorkspaceBody({
                                 {telegramHandle(client?.contact) && (
                                   <TelegramContact value={client?.contact} />
                                 )}
+                                {!telegramHandle(client?.contact) &&
+                                  phoneHref(client?.phone || client?.contact) && (
+                                    <PhoneContact
+                                      value={client?.phone || client?.contact}
+                                    />
+                                  )}
                                 <time
                                   className="lead-time"
                                   dateTime={leadMoment(d, db.incoming)}
@@ -1201,7 +1214,9 @@ function WorkspaceBody({
                           "—"
                         )}
                       </td>
-                      <td>{c.phone || "—"}</td>
+                      <td>
+                        {c.phone ? <PhoneContact value={c.phone} /> : "—"}
+                      </td>
                       <td>{c.email || "—"}</td>
                       {p.crm && (
                         <>
@@ -1432,7 +1447,7 @@ function WorkspaceBody({
                     Почта:
                       "Письма на zond.agency@gmail.com забирает Google Apps Script и передаёт в CRM как лиды (см. docs/GMAIL-INTAKE.md).",
                     Телефон:
-                      "Виртуальная АТС отправляет событие входящего звонка с номером и уникальным ID звонка.",
+                      "Ringostat (или АТС) после звонка шлёт webhook на /api/ringostat — номер, UTM и запись попадают в лид.",
                   } as any
                 )[channel]
               }

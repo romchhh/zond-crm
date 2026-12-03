@@ -34,9 +34,16 @@ export default {
         : answer(403, "Forbidden");
     }
     if (req.method !== "POST") return answer(405, "POST required");
-    if (!["telegram", "instagram", "email", "phone", "site"].includes(path))
+    if (
+      !["telegram", "instagram", "email", "phone", "site", "ringostat"].includes(
+        path,
+      )
+    )
       return answer(404, "Unknown channel");
-    const routeKey = env["CRM_KEY_" + path.toUpperCase()] || env.CRM_INGEST_KEY;
+    const routeKey =
+      env[
+        "CRM_KEY_" + (path === "ringostat" ? "PHONE" : path.toUpperCase())
+      ] || env.CRM_INGEST_KEY;
     if (!env.CRM_URL || !routeKey)
       return answer(503, "CRM routing is not configured");
     if (
@@ -53,7 +60,17 @@ export default {
           "Basic " + btoa("inbound:" + env.EMAIL_SECRET))
     )
       return answer(403, "Forbidden");
-    if (
+    if (path === "ringostat") {
+      const secret = env.RINGOSTAT_SECRET || env.PHONE_SECRET;
+      const auth = req.headers.get("Authorization") || "";
+      const token = url.searchParams.get("token") || url.searchParams.get("key");
+      const ok =
+        (secret && auth === "Bearer " + secret) ||
+        (secret && token === secret) ||
+        (token && token === routeKey);
+      if (!secret && !token) return answer(503, "Ringostat secret missing");
+      if (!ok) return answer(403, "Forbidden");
+    } else if (
       providers[path] &&
       (!env[path.toUpperCase() + "_SECRET"] ||
         req.headers.get("Authorization") !==
@@ -153,6 +170,19 @@ export default {
         name: body.Subject || "Входящее письмо",
         body: body.StrippedTextReply || body.TextBody || body.Subject,
       });
+    } else if (path === "ringostat") {
+      // Forward Ringostat JSON as-is; CRM /api/ringostat maps fields.
+      const r = await fetch(new URL("/api/ringostat", env.CRM_URL), {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + routeKey,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) return answer(502, "CRM did not accept the event");
+      return answer(200, "OK");
     } else {
       if (!body.event_id || !body.client)
         return answer(400, "event_id and client required");

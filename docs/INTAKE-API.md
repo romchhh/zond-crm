@@ -62,7 +62,7 @@ curl -sS -X POST 'https://crm.zond.agency/api/intake?check=1' \
 | `Telegram` | Бот / Business / група лідів | ключ Telegram |
 | `Instagram` | Direct (через Meta webhook → relay) | ключ Instagram |
 | `Почта` | Gmail (`docs/GMAIL-INTAKE.md`) або Postmark inbound | ключ Почта |
-| `Телефон` | Віртуальна АТС | ключ Телефон |
+| `Телефон` | Ringostat webhook (`docs/RINGOSTAT-INTAKE.md`) або АТС | ключ Телефон |
 
 Ключ **прив’язаний до каналу**: ключ «Сайт» не прийме `source: "Telegram"`.  
 Legacy `ZOND_INGEST_KEY` (≥32 символів у `.env`) працює для **усіх** увімкнених каналів — зручно для тестів, на проді краще окремі ключі.
