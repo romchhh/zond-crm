@@ -12,7 +12,7 @@ import { TimeReport } from "./time-report";
 import { SalesArchive } from "./sales-archive";
 import { matchingProjects } from "./project-picker";
 import { customers, production } from "@/lib/production";
-import { clientContacts } from "@/lib/clients";
+import { clientContacts, telegramHandle } from "@/lib/clients";
 import { pathFor, routeFromPath, syncRoute } from "@/lib/routes";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -89,6 +89,7 @@ import {
   Empty,
   SectionTitle,
   SymbolBox,
+  TelegramContact,
   find,
 } from "./views";
 import {
@@ -921,7 +922,9 @@ function WorkspaceBody({
                       "Ответственный",
                       "Следующий шаг",
                     ],
-                    filteredDeals.map((d) => (
+                    filteredDeals.map((d) => {
+                      const client = find(db.clients, d.client);
+                      return (
                       <tr key={d.id}>
                         <td>
                           <button
@@ -930,7 +933,10 @@ function WorkspaceBody({
                           >
                             {d.name}
                           </button>
-                          <small>{find(db.clients, d.client)?.name}</small>
+                          <small>{client?.name}</small>
+                          {telegramHandle(client?.contact) && (
+                            <TelegramContact value={client?.contact} />
+                          )}
                         </td>
                         <td>
                           <time dateTime={leadMoment(d, db.incoming)}>
@@ -955,7 +961,8 @@ function WorkspaceBody({
                           <small>{dateLabel(d.follow)}</small>
                         </td>
                       </tr>
-                    )),
+                    );
+                    }),
                   )
                 ) : dealView === "Таблица" ? (
                   <DealTable
@@ -1020,7 +1027,9 @@ function WorkspaceBody({
                           </div>
                           {filteredDeals
                             .filter((d) => d.stage === s)
-                            .map((d) => (
+                            .map((d) => {
+                              const client = find(db.clients, d.client);
+                              return (
                               <button
                                 className="dealcard"
                                 draggable={p.crm}
@@ -1035,10 +1044,11 @@ function WorkspaceBody({
                                 key={d.id}
                                 onClick={() => dealOpen(d)}
                               >
-                                <small>
-                                  {find(db.clients, d.client)?.name}
-                                </small>
+                                <small>{client?.name}</small>
                                 <strong>{d.name}</strong>
+                                {telegramHandle(client?.contact) && (
+                                  <TelegramContact value={client?.contact} />
+                                )}
                                 <time
                                   className="lead-time"
                                   dateTime={leadMoment(d, db.incoming)}
@@ -1050,7 +1060,8 @@ function WorkspaceBody({
                                   {d.source} <ChevronRight size={12} />
                                 </span>
                               </button>
-                            ))}
+                            );
+                            })}
                           {s === stages[0] && (
                             <button
                               className="addlane"
@@ -1124,6 +1135,7 @@ function WorkspaceBody({
                 [
                   "Клиент",
                   "Контактное лицо",
+                  "Telegram",
                   "Телефон",
                   "Email",
                   ...(p.crm ? ["Сделки", "Сумма сделок"] : []),
@@ -1154,6 +1166,13 @@ function WorkspaceBody({
                         </button>
                       </td>
                       <td>{c.contactPerson || "—"}</td>
+                      <td>
+                        {telegramHandle(c.contact) ? (
+                          <TelegramContact value={c.contact} />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td>{c.phone || "—"}</td>
                       <td>{c.email || "—"}</td>
                       {p.crm && (

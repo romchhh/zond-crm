@@ -6,6 +6,24 @@ type ContactFields = {
   email?: string;
 };
 
+/** Telegram username from contact (@user, user, t.me/user). */
+export function telegramHandle(value?: string | null): string | null {
+  if (!value) return null;
+  const raw = value.trim();
+  const fromUrl = raw.match(
+    /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{4,31})\/?$/i,
+  );
+  if (fromUrl) return fromUrl[1];
+  const withAt = raw.match(/^@([A-Za-z][A-Za-z0-9_]{4,31})$/);
+  if (withAt) return withAt[1];
+  if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(raw)) return raw;
+  return null;
+}
+
+export function telegramUrl(handle: string): string {
+  return "https://t.me/" + handle.replace(/^@/, "");
+}
+
 export function clientContacts(client: ContactFields) {
   const fields = {
     contactPerson: client.contactPerson ?? "",
@@ -19,6 +37,7 @@ export function clientContacts(client: ContactFields) {
     .split(/[,;|\n]+/)
     .map((s) => s.trim())
     .filter(Boolean)) {
+    if (telegramHandle(part)) continue;
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part) && !fields.email)
       fields.email = part;
     else if (

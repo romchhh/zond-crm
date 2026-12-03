@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { assigneeIds, canManageTask, isAssigned } from "@/lib/assignment";
 import { ProjectPicker } from "./project-picker";
 import { production } from "@/lib/production";
-import { clientContacts } from "@/lib/clients";
+import { clientContacts, telegramHandle } from "@/lib/clients";
 import { Materials, type MaterialEditor } from "./materials";
 import { X, ChevronRight, Plus, Clock3 } from "lucide-react";
 import {
@@ -34,7 +34,7 @@ import {
 } from "@/lib/access";
 import { isArtDirector, productionRole } from "@/lib/gantt-roles";
 import { clock, slots, isActual, isTaskTime, firstHour, lastHour } from "@/lib/hours";
-import { find, Chip } from "./views";
+import { find, Chip, TelegramContact } from "./views";
 export const singular: Record<Kind, string> = {
   people: "участник",
   clients: "клиент",
@@ -631,12 +631,20 @@ export function Editor({
                   {field("phone", "Телефон", "tel")}
                   {field("email", "Email", "email")}
                 </div>
-                {v.contact && (
-                  <label className="field">
-                    Исходный контакт
-                    <input value={v.contact} readOnly />
-                  </label>
-                )}
+                {v.contact &&
+                  (telegramHandle(v.contact) ? (
+                    <label className="field">
+                      Telegram
+                      <span className="field-static">
+                        <TelegramContact value={v.contact} />
+                      </span>
+                    </label>
+                  ) : (
+                    <label className="field">
+                      Исходный контакт
+                      <input value={v.contact} readOnly />
+                    </label>
+                  ))}
                 {field("companyUrl", "Ссылка на компанию", "url", true)}
                 {row?.companyUrl && (
                   <a
@@ -673,6 +681,14 @@ export function Editor({
                   Клиент
                   <input readOnly value={linked?.name || row.name} />
                 </label>
+                {telegramHandle(linked?.contact) && (
+                  <label className="field">
+                    Telegram
+                    <span className="field-static">
+                      <TelegramContact value={linked?.contact} />
+                    </span>
+                  </label>
+                )}
                 <div className="pair">
                   <label className="field">
                     Телефон
@@ -908,7 +924,20 @@ export function Editor({
               {field("company","Клиент или компания")}
               {field("contactPerson","Контактное лицо")}
               <div className="pair">{field("phone","Телефон","tel")}{field("email","Email","email")}</div>
-              {v.contact && <label className="field">Исходный контакт<input readOnly value={v.contact}/></label>}
+              {v.contact &&
+                (telegramHandle(v.contact) ? (
+                  <label className="field">
+                    Telegram
+                    <span className="field-static">
+                      <TelegramContact value={v.contact} />
+                    </span>
+                  </label>
+                ) : (
+                  <label className="field">
+                    Исходный контакт
+                    <input readOnly value={v.contact} />
+                  </label>
+                ))}
               {field("companyUrl","Ссылка на компанию","url")}
               {field("projectUrl","Ссылка на проект","url")}
               {row?.card?.projectUrl || row?.projectUrl ? <a className="materials-link" target="_blank" rel="noopener noreferrer" href={row.card?.projectUrl ?? row.projectUrl}>Открыть проект</a> : null}

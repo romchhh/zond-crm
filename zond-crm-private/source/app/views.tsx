@@ -1,6 +1,7 @@
 "use client";
 import { isAssigned } from "@/lib/assignment";
-import { useState, type ReactNode } from "react";
+import { telegramHandle, telegramUrl } from "@/lib/clients";
+import { useState, type ReactNode, type MouseEvent } from "react";
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -33,6 +34,31 @@ import {
   statuses,
 } from "@/lib/model";
 export const find = (rows: Row[], id: string) => rows.find((x) => x.id === id);
+
+/** Clickable Telegram @username → t.me/… */
+export function TelegramContact({
+  value,
+  className = "tg-link",
+}: {
+  value?: string | null;
+  className?: string;
+}) {
+  const handle = telegramHandle(value);
+  if (!handle) return value ? <span>{value}</span> : null;
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  return (
+    <a
+      className={className}
+      href={telegramUrl(handle)}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={stop}
+      onMouseDown={stop}
+    >
+      @{handle}
+    </a>
+  );
+}
 export function SymbolBox({
   index = 0,
   size = "",
@@ -598,7 +624,8 @@ export function DealTable({
                 0,
                 db.clients.findIndex((c) => c.id === d.client),
               ),
-              when = leadMoment(d, db.incoming);
+              when = leadMoment(d, db.incoming),
+              tg = telegramHandle(c?.contact);
             return (
               <tr key={d.id}>
                 <td>
@@ -617,6 +644,9 @@ export function DealTable({
                         </button>
                       ) : (
                         <small>{c?.name || "—"}</small>
+                      )}
+                      {tg && (
+                        <TelegramContact value={c?.contact} className="tg-link" />
                       )}
                     </div>
                   </div>
