@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Intake API — Telegram · ZOND CRM</title>
+  <link rel="icon" href="/favicon.svg"/>
+  <link rel="stylesheet" href="/docs/docs.css"/>
+</head>
+<body>
+<main>
+  <a class="back" href="/docs/intake.html">← Все каналы</a>
+  <nav class="crumbs">
+    <a href="/docs/intake-site.html">Сайт</a>
+    <a href="/docs/intake-telegram.html" aria-current="page">Telegram</a>
+    <a href="/docs/intake-instagram.html">Instagram</a>
+    <a href="/docs/intake-email.html">Почта</a>
+    <a href="/docs/intake-phone.html">Телефон</a>
+  </nav>
+  <header>
+    <img src="/brand/zond.svg" alt="ZOND"/>
+    <div>
+      <h1>Канал «Telegram»</h1>
+      <p class="lead">Бот, Business-аккаунт или группа лидов</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Ключ CRM</h2>
+    <p>Выпустите ключ для канала <strong>Telegram</strong> в CRM → API-ключи. В приёмнике (Worker / сервер бота) сохраните как <code>CRM_KEY_TELEGRAM</code> или <code>ZOND_KEY_TELEGRAM</code>.</p>
+  </section>
+
+  <section>
+    <h2>2. Варианты подключения</h2>
+    <h3>A. Cloudflare Worker <code>relay.mjs</code></h3>
+    <ul>
+      <li>Webhook бота: <code>https://&lt;ваш-worker&gt;/telegram</code></li>
+      <li><code>secret_token</code> webhook = секрет <code>TELEGRAM_SECRET</code></li>
+      <li>Опционально: <code>TELEGRAM_BUSINESS_USER_ID</code>, <code>TELEGRAM_LEADS_GROUP</code></li>
+      <li><code>CRM_URL=https://crm.zond.agency</code></li>
+    </ul>
+    <h3>B. Прямо из кода бота</h3>
+    <pre>await fetch("https://crm.zond.agency/api/intake", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${process.env.ZOND_KEY_TELEGRAM}`,
+  },
+  body: JSON.stringify({
+    source: "Telegram",
+    event_id: String(update.update_id),
+    thread_id: String(msg.chat.id),
+    client: [msg.from.first_name, msg.from.last_name].filter(Boolean).join(" ") || "Telegram",
+    contact: msg.from.username ? `@${msg.from.username}` : String(msg.from.id),
+    name: "Запрос в Telegram",
+    body: msg.text || "Вложение",
+    at: new Date(msg.date * 1000).toISOString(),
+  }),
+});</pre>
+  </section>
+
+  <section>
+    <h2>3. Поля</h2>
+    <table>
+      <tr><th>Поле</th><th>Рекомендация</th></tr>
+      <tr><td><code>source</code></td><td>Ровно <code>Telegram</code></td></tr>
+      <tr><td><code>event_id</code></td><td><code>update_id</code> или уникальный id сообщения</td></tr>
+      <tr><td><code>thread_id</code></td><td>id чата (и пользователя для групп)</td></tr>
+      <tr><td><code>contact</code></td><td><code>@username</code> или numeric id</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Проверка</h2>
+    <pre>curl -X POST 'https://crm.zond.agency/api/intake?check=1' \
+  -H "Authorization: Bearer $ZOND_KEY_TELEGRAM" \
+  -H "Content-Type: application/json" \
+  -d '{"source":"Telegram"}'</pre>
+  </section>
+</main>
+</body>
+</html>

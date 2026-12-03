@@ -6,5 +6,10 @@ if (preg_match('#^/api/(auth/(request|verify|logout)|preferences|settings|materi
     require __DIR__ . '/api.php';
     return true;
 }
+if (preg_match('#^/(overview|inbox|deals|clients|projects|tasks|time|team|channels)(/archive)?/?$#', $uri)) {
+    header('Content-Type: text/html; charset=utf-8');
+    readfile(__DIR__ . '/index.html');
+    return true;
+}
 
 return false;

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Intake API — Instagram · ZOND CRM</title>
+  <link rel="icon" href="/favicon.svg"/>
+  <link rel="stylesheet" href="/docs/docs.css"/>
+</head>
+<body>
+<main>
+  <a class="back" href="/docs/intake.html">← Все каналы</a>
+  <nav class="crumbs">
+    <a href="/docs/intake-site.html">Сайт</a>
+    <a href="/docs/intake-telegram.html">Telegram</a>
+    <a href="/docs/intake-instagram.html" aria-current="page">Instagram</a>
+    <a href="/docs/intake-email.html">Почта</a>
+    <a href="/docs/intake-phone.html">Телефон</a>
+  </nav>
+  <header>
+    <img src="/brand/zond.svg" alt="ZOND"/>
+    <div>
+      <h1>Канал «Instagram»</h1>
+      <p class="lead">Сообщения Direct профессионального аккаунта</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Ключ CRM</h2>
+    <p>API-ключи → канал <strong>Instagram</strong>. В Worker: <code>CRM_KEY_INSTAGRAM</code>.</p>
+  </section>
+
+  <section>
+    <h2>2. Meta + relay</h2>
+    <ol>
+      <li>Разверните <code>zond-crm-private/integrations/relay.mjs</code> на HTTPS.</li>
+      <li>В Meta укажите callback <code>https://&lt;worker&gt;/instagram</code>, подписка на <code>messages</code>.</li>
+      <li>Секреты Worker: <code>META_APP_SECRET</code>, <code>META_VERIFY_TOKEN</code>, <code>INSTAGRAM_ACCOUNT_ID</code>, <code>CRM_URL</code>, ключ канала.</li>
+    </ol>
+    <p>Приёмник проверяет <code>X-Hub-Signature-256</code>, отбрасывает echo/исходящие и шлёт в CRM нормализованное событие.</p>
+  </section>
+
+  <section>
+    <h2>3. Формат в CRM</h2>
+    <pre>{
+  "source": "Instagram",
+  "event_id": "&lt;message.mid&gt;",
+  "thread_id": "&lt;sender.id&gt;",
+  "client": "Instagram · &lt;sender.id&gt;",
+  "contact": "&lt;sender.id&gt;",
+  "name": "Обращение из Direct",
+  "body": "текст или «Вложение в Direct»"
+}</pre>
+  </section>
+
+  <section>
+    <h2>4. Проверка ключа</h2>
+    <pre>curl -X POST 'https://crm.zond.agency/api/intake?check=1' \
+  -H "Authorization: Bearer $ZOND_KEY_INSTAGRAM" \
+  -H "Content-Type: application/json" \
+  -d '{"source":"Instagram"}'</pre>
+  </section>
+</main>
+</body>
+</html>

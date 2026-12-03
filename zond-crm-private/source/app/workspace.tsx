@@ -14,6 +14,7 @@ import { SalesArchive } from "./sales-archive";
 import { matchingProjects } from "./project-picker";
 import { customers, production } from "@/lib/production";
 import { clientContacts } from "@/lib/clients";
+import { pathFor, routeFromPath, syncRoute } from "@/lib/routes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Download,
@@ -200,17 +201,21 @@ function WorkspaceBody({
   viewAs,
   profileSelector,
 }: WorkspaceProps & { viewAs: string; profileSelector: (people: Row[], viewer: Viewer) => React.ReactNode }) {
+  const bootRoute = routeFromPath(window.location.pathname);
   const [records, setDb] = useState(initial.data),
     [me, setMe] = useState(initial.me),
-    [requestedPage, setPage] = useState<Page>(
-      viewAs && initial.me.tabs.includes("tasks")
-        ? "tasks"
-        : initial.me.tabs.find(
-            (t) => t === initial.me.preferences?.personal.home,
-          ) ||
-            initial.me.tabs[0] ||
-            "overview",
-    ),
+    [requestedPage, setPage] = useState<Page>(() => {
+      if (viewAs && initial.me.tabs.includes("tasks")) return "tasks";
+      if (bootRoute && (initial.me.owner || initial.me.superAdmin || initial.me.tabs.includes(bootRoute.page)))
+        return bootRoute.page;
+      return (
+        initial.me.tabs.find(
+          (t) => t === initial.me.preferences?.personal.home,
+        ) ||
+        initial.me.tabs[0] ||
+        "overview"
+      );
+    }),
     [offline, setOffline] = useState(""),
     [period, setPeriod] = useState(7);
   const [edit, setEdit] = useState<Edit | null>(null),
@@ -227,8 +232,8 @@ function WorkspaceBody({
     [channel, setChannel] = useState("");
   const generation = useRef(0),
     lock = useRef(false);
-  const [archive, setArchive] = useState(false),
-    [funnelExpanded, setFunnelExpanded] = useState(false);
+  const [archive, setArchive] = useState(() => !!bootRoute?.archive),
+    [funnelExpanded, setFunnelExpanded] = useState(() => !!bootRoute && bootRoute.page === "deals");
   const [dropLane, setDropLane] = useState("");
   const [exporting, setExporting] = useState(false);
   const p = access(me),
@@ -243,9 +248,10 @@ function WorkspaceBody({
   const workDb = p.fullTaskView
     ? db
     : { ...db, people: db.people.filter((m) => m.id === me.id) };
-  const go = (x: Page) => {
+  const go = (x: Page, opts: { archive?: boolean; replace?: boolean } = {}) => {
+    const nextArchive = x === "deals" ? !!opts.archive : false;
     setPage(x);
-    setArchive(false);
+    setArchive(nextArchive);
     if (x === "deals") setFunnelExpanded(true);
     setSide(false);
     setPop("");
@@ -255,7 +261,29 @@ function WorkspaceBody({
     setChannel("");
     setSearch(false);
     setEdit(null);
+    syncRoute(x, nextArchive, opts.replace);
   };
+  useEffect(() => {
+    const allowed =
+      me.owner || me.superAdmin || me.tabs.includes(page) ? page : me.tabs[0] || "overview";
+    const nextArchive = allowed === "deals" ? archive : false;
+    syncRoute(allowed, nextArchive, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- sync URL once after first paint
+  useEffect(() => {
+    const onPop = () => {
+      const route = routeFromPath(window.location.pathname);
+      if (!route) return;
+      if (!(me.owner || me.superAdmin || me.tabs.includes(route.page))) return;
+      setPage(route.page);
+      setArchive(route.archive);
+      if (route.page === "deals") setFunnelExpanded(true);
+      setEdit(null);
+      setSearch(false);
+      setPop("");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [me.owner, me.superAdmin, me.tabs]);
   const open = (e: Edit) => {
     if (!e.row && !p.canCreate(e.kind)) return;
     if (!p.canOpen(e.kind) || (e.kind === "clients" && !e.row)) return;
@@ -448,16 +476,21 @@ function WorkspaceBody({
   const nav = (key: Page, badge?: number) => {
     if (!p.has(key)) return null;
     const I = icons[key];
+    const activeNav = page === key && !(key === "deals" && archive);
     return (
-      <button
+      <a
         key={key}
-        className={"navitem " + (page === key ? "active" : "")}
-        onClick={() => go(key)}
+        href={pathFor(key)}
+        className={"navitem " + (activeNav ? "active" : "")}
+        onClick={(e) => {
+          e.preventDefault();
+          go(key);
+        }}
       >
         <I size={17} />
         <span>{key === "overview" ? "Обзор" : pages[key]}</span>
         {!!badge && <b>{badge}</b>}
-      </button>
+      </a>
     );
   };
   const navHead = (s: string) => <div className="navhead">{s}</div>;
@@ -571,10 +604,17 @@ function WorkspaceBody({
         />
       )}
       <aside className={"sidebar " + (side ? "shown" : "")}>
-        <div className="brand">
+        <a
+          className="brand"
+          href={pathFor("overview")}
+          onClick={(e) => {
+            e.preventDefault();
+            if (p.has("overview")) go("overview");
+          }}
+        >
           <img className="zond-wordmark" src="/brand/zond.svg" alt="ZOND" />
           <span className="brand-sub">WORKSPACE</span>
-        </div>
+        </a>
         <div className="sidecontent">
           {nav("overview")}
           {(p.crm || p.has("clients")) && (
@@ -584,12 +624,14 @@ function WorkspaceBody({
               {p.has("deals") && (
                 <>
                   <div className="funnel-nav">
-                    <button
+                    <a
+                      href={pathFor("deals")}
                       className={
                         "navitem " +
                         (page === "deals" && !archive ? "active" : "")
                       }
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
                         if (page === "deals" && !archive)
                           setFunnelExpanded(!funnelExpanded);
                         else go("deals");
@@ -597,7 +639,7 @@ function WorkspaceBody({
                     >
                       <Columns3 size={17} />
                       <span>Воронка продаж</span>
-                    </button>
+                    </a>
                     <button
                       aria-label="Разделы воронки продаж"
                       aria-expanded={funnelExpanded}
@@ -608,19 +650,20 @@ function WorkspaceBody({
                     </button>
                   </div>
                   {funnelExpanded && (
-                    <button
+                    <a
+                      href={pathFor("deals", true)}
                       className={
                         "navitem archive-nav " +
                         (page === "deals" && archive ? "active" : "")
                       }
-                      onClick={() => {
-                        go("deals");
-                        setArchive(true);
+                      onClick={(e) => {
+                        e.preventDefault();
+                        go("deals", { archive: true });
                       }}
                     >
                       <FolderOpen size={15} />
                       Архив
-                    </button>
+                    </a>
                   )}
                 </>
               )}

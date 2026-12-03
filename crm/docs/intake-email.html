@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Intake API — Почта · ZOND CRM</title>
+  <link rel="icon" href="/favicon.svg"/>
+  <link rel="stylesheet" href="/docs/docs.css"/>
+</head>
+<body>
+<main>
+  <a class="back" href="/docs/intake.html">← Все каналы</a>
+  <nav class="crumbs">
+    <a href="/docs/intake-site.html">Сайт</a>
+    <a href="/docs/intake-telegram.html">Telegram</a>
+    <a href="/docs/intake-instagram.html">Instagram</a>
+    <a href="/docs/intake-email.html" aria-current="page">Почта</a>
+    <a href="/docs/intake-phone.html">Телефон</a>
+  </nav>
+  <header>
+    <img src="/brand/zond.svg" alt="ZOND"/>
+    <div>
+      <h1>Канал «Почта»</h1>
+      <p class="lead">Входящие письма-заявки (отдельно от OTP входа)</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Ключ CRM</h2>
+    <p>API-ключи → <strong>Почта</strong> → сохранить как <code>CRM_KEY_EMAIL</code> / <code>ZOND_KEY_EMAIL</code>.</p>
+  </section>
+
+  <section>
+    <h2>2. Postmark → relay</h2>
+    <ul>
+      <li>Inbound webhook на <code>https://&lt;worker&gt;/email</code></li>
+      <li>Basic Auth: пользователь <code>inbound</code>, пароль = <code>EMAIL_SECRET</code></li>
+      <li>Пересылайте только письма, относящиеся к заявкам</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>3. Формат в CRM</h2>
+    <pre>{
+  "source": "Почта",
+  "event_id": "&lt;MessageID&gt;",
+  "thread_id": "from@example.com",
+  "client": "Имя отправителя или email",
+  "contact": "from@example.com",
+  "name": "Тема письма",
+  "body": "текст письма"
+}</pre>
+  </section>
+
+  <section>
+    <h2>4. Прямой вызов</h2>
+    <pre>curl -X POST https://crm.zond.agency/api/intake \
+  -H "Authorization: Bearer $ZOND_KEY_EMAIL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "Почта",
+    "event_id": "msg-001",
+    "thread_id": "lead@example.com",
+    "client": "Lead Example",
+    "contact": "lead@example.com",
+    "name": "Вопрос по проекту",
+    "body": "Здравствуйте! …"
+  }'</pre>
+  </section>
+</main>
+</body>
+</html>

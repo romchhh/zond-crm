@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Intake API — Телефон · ZOND CRM</title>
+  <link rel="icon" href="/favicon.svg"/>
+  <link rel="stylesheet" href="/docs/docs.css"/>
+</head>
+<body>
+<main>
+  <a class="back" href="/docs/intake.html">← Все каналы</a>
+  <nav class="crumbs">
+    <a href="/docs/intake-site.html">Сайт</a>
+    <a href="/docs/intake-telegram.html">Telegram</a>
+    <a href="/docs/intake-instagram.html">Instagram</a>
+    <a href="/docs/intake-email.html">Почта</a>
+    <a href="/docs/intake-phone.html" aria-current="page">Телефон</a>
+  </nav>
+  <header>
+    <img src="/brand/zond.svg" alt="ZOND"/>
+    <div>
+      <h1>Канал «Телефон»</h1>
+      <p class="lead">Входящие звонки виртуальной АТС</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Ключ CRM</h2>
+    <p>API-ключи → <strong>Телефон</strong> → <code>CRM_KEY_PHONE</code> / <code>ZOND_KEY_PHONE</code>.</p>
+  </section>
+
+  <section>
+    <h2>2. АТС → relay или напрямую</h2>
+    <p>Адаптер АТС шлёт на <code>/phone</code> Worker с Bearer <code>PHONE_SECRET</code>, либо сразу на CRM <code>/api/intake</code> с ключом канала.</p>
+    <pre>{
+  "source": "Телефон",
+  "event_id": "call-stable-id",
+  "thread_id": "+380501112233",
+  "client": "+380501112233",
+  "contact": "+380501112233",
+  "name": "Входящий звонок",
+  "body": "Отвечен" ,
+  "at": "2026-12-03T10:15:00Z"
+}</pre>
+    <p><code>event_id</code> — стабильный ID события АТС; <code>thread_id</code> — номер клиента; <code>body</code> — отвечен / пропущен.</p>
+  </section>
+
+  <section>
+    <h2>3. curl</h2>
+    <pre>curl -X POST https://crm.zond.agency/api/intake \
+  -H "Authorization: Bearer $ZOND_KEY_PHONE" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": "Телефон",
+    "event_id": "call-demo-1",
+    "thread_id": "+380501112233",
+    "client": "+380501112233",
+    "contact": "+380501112233",
+    "name": "Входящий звонок",
+    "body": "Пропущен"
+  }'</pre>
+  </section>
+</main>
+</body>
+</html>
