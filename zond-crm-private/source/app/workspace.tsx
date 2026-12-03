@@ -15,6 +15,7 @@ import { matchingProjects } from "./project-picker";
 import { customers, production } from "@/lib/production";
 import { clientContacts } from "@/lib/clients";
 import { pathFor, routeFromPath, syncRoute } from "@/lib/routes";
+import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Download,
@@ -241,6 +242,11 @@ function WorkspaceBody({
     db = { ...records, logs: records.logs.filter(isActual) },
     now = today(),
     changed = (t: string) => setToast(t);
+  const editOpen =
+    !!edit &&
+    p.canOpen(edit.kind) &&
+    (!edit.row || records[edit.kind].some((r) => r.id === edit.row?.id));
+  useBodyScrollLock(!!(side || search || channel || settings || editOpen || pop));
   const prefs = me.preferences ?? defaults,
     accent = prefs.personal.accent || prefs.company.accent;
   const active = production(records),
