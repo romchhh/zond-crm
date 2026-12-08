@@ -378,6 +378,62 @@ function WorkspaceBody({
       lock.current = false;
     }
   }
+  async function removeProject(project: Row) {
+    if (lock.current) throw Error("Дождитесь сохранения.");
+    lock.current = true;
+    generation.current++;
+    try {
+      const response = await fetch("/api/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "projects",
+          action: "delete",
+          id: project.id,
+          rev: project.rev,
+        }),
+      });
+      if (!response.ok)
+        throw Error(
+          ((await response.json()) as { error?: string }).error ||
+            "Не удалось удалить проект.",
+        );
+      const fresh = await read();
+      setDb(fresh.data);
+      setMe(fresh.me);
+      changed("Проект удалён");
+    } finally {
+      lock.current = false;
+    }
+  }
+  async function removePerson(person: Row) {
+    if (lock.current) throw Error("Дождитесь сохранения.");
+    lock.current = true;
+    generation.current++;
+    try {
+      const response = await fetch("/api/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "people",
+          action: "delete",
+          id: person.id,
+          rev: person.rev,
+        }),
+      });
+      if (!response.ok)
+        throw Error(
+          ((await response.json()) as { error?: string }).error ||
+            "Не удалось удалить участника.",
+        );
+      const fresh = await read();
+      setDb(fresh.data);
+      setMe(fresh.me);
+      changed("Участник удалён");
+    } finally {
+      lock.current = false;
+    }
+  }
   async function exportClients() {
     if (exporting || !p.has("clients")) return;
     setExporting(true);
@@ -1491,6 +1547,8 @@ function WorkspaceBody({
             save={save}
             removeTask={removeTask}
             removeDeal={removeDeal}
+            removeProject={removeProject}
+            removePerson={removePerson}
             close={() => setEdit(null)}
             onOpen={open}
           />

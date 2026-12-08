@@ -273,6 +273,26 @@ try {
     ok(!one($db,'SELECT id FROM deals WHERE id=?',[$dropped['id']]),'deal hard-deleted');
     ok(!one($db,'SELECT id FROM incoming WHERE deal=?',[$dropped['id']]),'deal incoming removed');
     ok(!one($db,'SELECT id FROM projects WHERE deal=?',[$dropped['id']]),'empty auto-project removed with deal');
+    $save($asWorker,'projects','purge-me',['deal'=>null,'name'=>'Удаляемый проект','color'=>2,'card'=>[
+        'company'=>'Temp','contactPerson'=>'A','phone'=>'+380111','email'=>'temp@example.test',
+        'companyUrl'=>'https://example.test','projectUrl'=>'https://example.test/p','notes'=>'',
+    ]]);
+    $save($worker,'tasks','purge-task',array_replace($mine,['project'=>'purge-me','slot'=>9,'plan'=>1,'name'=>'Временная']));
+    $purgeRev=(int)one($db,"SELECT rev FROM projects WHERE id='purge-me'")['rev'];
+    denied(fn()=>saveRecord($db,$cfg,$designer,['kind'=>'projects','action'=>'delete','id'=>'purge-me','rev'=>$purgeRev]),403,'foreign employee cannot delete project');
+    denied(fn()=>saveRecord($db,$cfg,$asWorker,['kind'=>'projects','action'=>'delete','id'=>'purge-me','rev'=>$purgeRev]),403,'preview cannot delete project');
+    saveRecord($db,$cfg,$worker,['kind'=>'projects','action'=>'delete','id'=>'purge-me','rev'=>$purgeRev]);
+    ok(!one($db,"SELECT id FROM projects WHERE id='purge-me'") && !one($db,"SELECT id FROM tasks WHERE id='purge-task'"),'project hard-deleted with tasks');
+    $save($owner,'people','temp-member',['name'=>'Временный','email'=>'temp-member@example.test','role'=>'Дизайнер','tabs'=>['tasks']]);
+    $tempRev=(int)one($db,"SELECT rev FROM people WHERE id='temp-member'")['rev'];
+    $tempMember=viewer($db,$cfg,'temp-member@example.test');
+    denied(fn()=>saveRecord($db,$cfg,$designer,['kind'=>'people','action'=>'delete','id'=>'temp-member','rev'=>$tempRev]),403,'non-admin cannot delete teammate');
+    denied(fn()=>saveRecord($db,$cfg,$tempMember,['kind'=>'people','action'=>'delete','id'=>'temp-member','rev'=>$tempRev]),403,'member cannot delete self without admin');
+    $superRev=(int)one($db,"SELECT rev FROM people WHERE id='super'")['rev'];
+    $superAdmin=viewer($db,$cfg,'super@example.test');
+    denied(fn()=>saveRecord($db,$cfg,$superAdmin,['kind'=>'people','action'=>'delete','id'=>'super','rev'=>$superRev]),400,'admin cannot delete own profile');
+    saveRecord($db,$cfg,$owner,['kind'=>'people','action'=>'delete','id'=>'temp-member','rev'=>$tempRev]);
+    ok(!one($db,"SELECT id FROM people WHERE id='temp-member'"),'teammate hard-deleted');
     denied(function() use($db,$cfg,$dir){
         $t=time()+5000;
         issueCode($db,$cfg,authSecret($dir),'flood@example.test','9.9.9.9',$t);

@@ -193,6 +193,24 @@ function valuesFor(string $k,array $v): array {
     }
     return $out;
 }
+function purgeProject(PDO $db,string $pid): void {
+    $tasks=stmt($db,'SELECT id FROM tasks WHERE project=?',[$pid])->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($tasks as $tid) {
+        stmt($db,'DELETE FROM logs WHERE task=?',[$tid]);
+        stmt($db,'DELETE FROM task_work_events WHERE task=?',[$tid]);
+        stmt($db,'DELETE FROM tasks WHERE id=?',[$tid]);
+    }
+    stmt($db,'DELETE FROM project_files WHERE project=?',[$pid]);
+    stmt($db,'DELETE FROM projects WHERE id=?',[$pid]);
+}
+function maybeDeleteUnusedClient(PDO $db,string $client,bool $includeProjectContact=false): void {
+    if (one($db,'SELECT 1 FROM deals WHERE client=? LIMIT 1',[$client])) return;
+    if (one($db,'SELECT 1 FROM projects WHERE client=? LIMIT 1',[$client])) return;
+    if (one($db,'SELECT 1 FROM legacy_directory_clients WHERE id=?',[$client])) return;
+    if (one($db,'SELECT 1 FROM client_files WHERE client=? LIMIT 1',[$client])) return;
+    if ($includeProjectContact) stmt($db,'DELETE FROM clients WHERE id=?',[$client]);
+    else stmt($db,'DELETE FROM clients WHERE id=? AND projectContact=0',[$client]);
+}
 function saveRecord(PDO $db,array $cfg,array $me,array $body): array {
     $k=$body['kind']??'';if (!is_string($k)||!in_array($k,TABLES,true)) fail('Неизвестный тип записи.');
     if (!empty($me['preview'])) {$me['owner']=false;$me['superAdmin']=false;}
@@ -221,25 +239,58 @@ function saveRecord(PDO $db,array $cfg,array $me,array $body): array {
                         stmt($db,'UPDATE projects SET deal=NULL,rev=rev+1 WHERE id=?',[$pid]);
                         continue;
                     }
-                    $tasks=stmt($db,'SELECT id FROM tasks WHERE project=?',[$pid])->fetchAll(PDO::FETCH_COLUMN);
-                    foreach ($tasks as $tid) {
-                        stmt($db,'DELETE FROM logs WHERE task=?',[$tid]);
-                        stmt($db,'DELETE FROM task_work_events WHERE task=?',[$tid]);
-                        stmt($db,'DELETE FROM tasks WHERE id=?',[$tid]);
-                    }
-                    stmt($db,'DELETE FROM project_files WHERE project=?',[$pid]);
-                    stmt($db,'DELETE FROM projects WHERE id=?',[$pid]);
+                    purgeProject($db,$pid);
                 }
                 stmt($db,'DELETE FROM incoming WHERE deal=?',[$id]);
                 $stmt=stmt($db,'DELETE FROM deals WHERE id=? AND rev=?',[$id,$rev]);
                 if (!$stmt->rowCount()) fail('Заявка уже изменилась. Обновите страницу.',409);
-                $client=$old['client'];
-                if (!one($db,'SELECT 1 FROM deals WHERE client=? LIMIT 1',[$client])
-                    && !one($db,'SELECT 1 FROM projects WHERE client=? LIMIT 1',[$client])
-                    && !one($db,'SELECT 1 FROM legacy_directory_clients WHERE id=?',[$client])
-                    && !one($db,'SELECT 1 FROM client_files WHERE client=? LIMIT 1',[$client])) {
-                    stmt($db,'DELETE FROM clients WHERE id=? AND projectContact=0',[$client]);
+                maybeDeleteUnusedClient($db,$old['client']);
+                return ['saved'=>true];
+            });
+        }
+        if ($k==='projects') {
+            if (!empty($me['preview'])) fail('Недостаточно прав.',403);
+            $admin=$me['owner']||($me['superAdmin']??false);
+            return atomic($db,function()use($db,$me,$id,$rev,$admin){
+                $old=one($db,'SELECT id,rev,client,createdBy FROM projects WHERE id=?',[$id]);
+                if (!$old || (int)$old['rev']!==$rev) fail('Проект уже изменился. Обновите страницу.',409);
+                if (!$admin && ($old['createdBy']??null)!==$me['id']) fail('Недостаточно прав.',403);
+                if (!$admin && !isset(permissions($me)['tabs']['projects'])) fail('Недостаточно прав.',403);
+                purgeProject($db,$id);
+                maybeDeleteUnusedClient($db,$old['client'],true);
+                return ['saved'=>true];
+            });
+        }
+        if ($k==='people') {
+            if (empty($permissions['write']['people']) || !empty($me['preview'])) fail('Недостаточно прав.',403);
+            if ($id===$me['id']) fail('Нельзя удалить собственный профиль.');
+            return atomic($db,function()use($db,$id,$rev){
+                $old=one($db,'SELECT id,rev,email FROM people WHERE id=?',[$id]);
+                if (!$old || (int)$old['rev']!==$rev) fail('Участник уже изменился. Обновите страницу.',409);
+                stmt($db,'UPDATE deals SET person=NULL,rev=rev+1 WHERE person=?',[$id]);
+                foreach (stmt($db,'SELECT id,person,assignees FROM tasks')->fetchAll() as $task) {
+                    $ids=json_decode($task['assignees']??'[]',true);
+                    if (!is_array($ids)) $ids=[];
+                    $had=in_array($id,$ids,true) || ($task['person']??null)===$id;
+                    if (!$had) continue;
+                    $ids=array_values(array_filter($ids,fn($x)=>$x!==$id));
+                    $person=($task['person']??null)===$id ? ($ids[0]??null) : $task['person'];
+                    stmt($db,'UPDATE tasks SET person=?,assignees=?,rev=rev+1 WHERE id=?',
+                        [$person,json_encode($ids,JSON_THROW_ON_ERROR),$task['id']]);
                 }
+                foreach (stmt($db,'SELECT id,assignees FROM projects')->fetchAll() as $project) {
+                    $ids=json_decode($project['assignees']??'[]',true);
+                    if (!is_array($ids) || !in_array($id,$ids,true)) continue;
+                    $ids=array_values(array_filter($ids,fn($x)=>$x!==$id));
+                    stmt($db,'UPDATE projects SET assignees=?,rev=rev+1 WHERE id=?',
+                        [json_encode($ids,JSON_THROW_ON_ERROR),$project['id']]);
+                }
+                stmt($db,'DELETE FROM logs WHERE person=?',[$id]);
+                stmt($db,'DELETE FROM auth_sessions WHERE subject=?',[$id]);
+                stmt($db,'DELETE FROM auth_codes WHERE subject=? OR email=?',[$id,$old['email']]);
+                stmt($db,'DELETE FROM ui_preferences WHERE scope=?',['user/'.$id]);
+                $stmt=stmt($db,'DELETE FROM people WHERE id=? AND rev=?',[$id,$rev]);
+                if (!$stmt->rowCount()) fail('Участник уже изменился. Обновите страницу.',409);
                 return ['saved'=>true];
             });
         }

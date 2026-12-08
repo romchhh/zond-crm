@@ -60,6 +60,8 @@ export function Editor({
   save,
   removeTask,
   removeDeal,
+  removeProject,
+  removePerson,
   demoMode = false,
 }: {
   db: Data;
@@ -70,6 +72,8 @@ export function Editor({
   save: Save;
   removeTask: (task: Row) => Promise<void>;
   removeDeal: (deal: Row) => Promise<void>;
+  removeProject: (project: Row) => Promise<void>;
+  removePerson: (person: Row) => Promise<void>;
   demoMode?: boolean;
 }) {
   const { kind: k, row } = edit,
@@ -189,7 +193,11 @@ export function Editor({
     [busy, setBusy] = useState(false);
   const [confirmTaskDelete, setConfirmTaskDelete] = useState(false);
   const [confirmDealDelete, setConfirmDealDelete] = useState(false);
+  const [confirmProjectDelete, setConfirmProjectDelete] = useState(false);
+  const [confirmPersonDelete, setConfirmPersonDelete] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const canDeleteProject = !!row && (p.admin || p.canEditProject(row.createdBy));
+  const canDeletePerson = !!row && p.admin && row.id !== meId;
   const [tabsEdited, setTabsEdited] = useState(Boolean(row));
   const [viewEdited, setViewEdited] = useState(false);
   const rosterRoles: string[] = [...new Set<string>([...db.people.filter(m => !m.superAdmin && productionRole(m.role)).map(m => m.role), roles[3], ...(v.ganttRoles || [])])].sort((a,b) => a.localeCompare(b,"ru"));
@@ -1210,6 +1218,18 @@ export function Editor({
                 или файлами останутся без привязки к заявке.
               </p>
             )}
+            {confirmProjectDelete && row && (
+              <p role="status">
+                Проект «{row.name}» будет удалён навсегда вместе с задачами,
+                файлами и учётом часов. Сделка, если есть, останется.
+              </p>
+            )}
+            {confirmPersonDelete && row && (
+              <p role="status">
+                Участник «{row.name}» будет удалён из команды. Его часы исчезнут,
+                а назначение с задач и проектов снимется.
+              </p>
+            )}
             {err && (
               <p className="error" role="alert">
                 {err}
@@ -1224,6 +1244,57 @@ export function Editor({
                   setBusy(true);
                   try {await removeTask(row); close();} catch (e) {setErr((e as Error).message);} finally {setBusy(false);}
                 }}>{confirmTaskDelete ? "Подтвердить удаление" : "Удалить задачу"}</button>)}
+            {k === "projects" && row && canDeleteProject && (
+              <button
+                type="button"
+                className="outline delete-task"
+                disabled={busy}
+                onClick={async () => {
+                  if (!confirmProjectDelete) {
+                    setConfirmProjectDelete(true);
+                    setConfirmRemoval(false);
+                    return;
+                  }
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    await removeProject({ ...row, rev: savedRev || row.rev });
+                    close();
+                  } catch (e) {
+                    setErr((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {confirmProjectDelete ? "Подтвердить удаление" : "Удалить проект"}
+              </button>
+            )}
+            {k === "people" && row && canDeletePerson && (
+              <button
+                type="button"
+                className="outline delete-task"
+                disabled={busy}
+                onClick={async () => {
+                  if (!confirmPersonDelete) {
+                    setConfirmPersonDelete(true);
+                    return;
+                  }
+                  setBusy(true);
+                  setErr("");
+                  try {
+                    await removePerson({ ...row, rev: savedRev || row.rev });
+                    close();
+                  } catch (e) {
+                    setErr((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {confirmPersonDelete ? "Подтвердить удаление" : "Удалить участника"}
+              </button>
+            )}
             {k === "deals" && row && p.canWrite("deals") && !confirmDealDelete && v.stage !== "Архив" && (
               <button
                 type="button"
@@ -1273,7 +1344,7 @@ export function Editor({
                 {confirmDealDelete ? "Подтвердить удаление" : "Удалить заявку"}
               </button>
             )}
-            {(confirmTaskDelete || confirmDealDelete) && (
+            {(confirmTaskDelete || confirmDealDelete || confirmProjectDelete || confirmPersonDelete) && (
               <button
                 type="button"
                 className="lightbtn"
@@ -1281,6 +1352,8 @@ export function Editor({
                 onClick={() => {
                   setConfirmTaskDelete(false);
                   setConfirmDealDelete(false);
+                  setConfirmProjectDelete(false);
+                  setConfirmPersonDelete(false);
                 }}
               >
                 Отмена
