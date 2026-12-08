@@ -16,7 +16,7 @@ export const channelHelp: Record<Channel, string> = {
   Почта:
     "Для Gmail (zond.agency@gmail.com) поставьте Google Apps Script из docs/examples/gmail-to-crm.gs — он шлёт письма на /api/intake. Альтернатива: Postmark inbound → Worker /email (Basic inbound:EMAIL_SECRET). Это отдельный канал от отправки кодов входа.",
   Телефон:
-    "Ringostat Webhooks 2.0: Після дзвінка → POST https://crm.zond.agency/api/ringostat, заголовки Content-Type + Authorization: Bearer <ключ Телефон>; тіло call_id, caller, type, status, date, billsec, record_link (див. docs/RINGOSTAT-INTAKE.md).",
+    "Ringostat Webhooks 2.0: Після дзвінка → POST https://crm.zond.agency/api/ringostat?token=<ключ Телефон> (+ Authorization Bearer); тіло call_id, caller, type, status, date, billsec, record_link — значення зі списку змінних, не підписи (див. docs/RINGOSTAT-INTAKE.md).",
 };
 export type ChannelRow = {
   source: Channel;

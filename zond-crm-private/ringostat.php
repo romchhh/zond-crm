@@ -1,10 +1,30 @@
 <?php
 declare(strict_types=1);
 
+/** Read Authorization from CGI/Apache/nginx variants. */
+function requestAuthorizationHeader(): string {
+    foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $key) {
+        $value = trim((string)($_SERVER[$key] ?? ''));
+        if ($value !== '') return $value;
+    }
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() ?: [] as $name => $value) {
+            if (strcasecmp((string)$name, 'Authorization') === 0) {
+                $value = trim((string)$value);
+                if ($value !== '') return $value;
+            }
+        }
+    }
+    return '';
+}
+
 /** Bearer header or ?token= / ?key= query for Ringostat webhook. */
 function acceptPhoneIntakeAuth(PDO $db, array $cfg): bool {
-    $header = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $header = requestAuthorizationHeader();
     if ($header !== '' && acceptIntakeKey($db, $cfg, 'Телефон', $header)) return true;
+    // Ringostat sometimes puts the raw token without the Bearer prefix.
+    if ($header !== '' && !str_starts_with(strtolower($header), 'bearer ')
+        && acceptIntakeKey($db, $cfg, 'Телефон', 'Bearer '.$header)) return true;
     $token = $_GET['token'] ?? $_GET['key'] ?? '';
     if (!is_string($token) || $token === '' || strlen($token) > 512) return false;
     return acceptIntakeKey($db, $cfg, 'Телефон', 'Bearer '.$token);
@@ -14,11 +34,25 @@ function normalizePhoneNumber(string $raw): string {
     $raw = trim($raw);
     if ($raw === '') return '';
     $digits = preg_replace('/\D+/', '', $raw) ?? '';
-    if ($digits === '') return $raw;
+    if ($digits === '') return '';
     if (str_starts_with($digits, '00')) $digits = substr($digits, 2);
     if (strlen($digits) === 10 && str_starts_with($digits, '0')) $digits = '38'.$digits;
     if (strlen($digits) === 9) $digits = '380'.$digits;
+    if (strlen($digits) < 7) return '';
     return '+'.$digits;
+}
+
+/** Ringostat may send seconds ("41") or clock ("00:41", "0:41"). */
+function ringostatSeconds(mixed $value): int {
+    if (is_int($value) || is_float($value)) return max(0, (int)$value);
+    $raw = trim((string)$value);
+    if ($raw === '') return 0;
+    if (preg_match('/^\d+$/', $raw)) return (int)$raw;
+    if (preg_match('/^(\d+):(\d{2})(?::(\d{2}))?$/', $raw, $m)) {
+        if (isset($m[3])) return ((int)$m[1]) * 3600 + ((int)$m[2]) * 60 + (int)$m[3];
+        return ((int)$m[1]) * 60 + (int)$m[2];
+    }
+    return max(0, (int)$raw);
 }
 
 function ringostatEventAt(array $v): string {
@@ -35,6 +69,24 @@ function ringostatEventAt(array $v): string {
     return gmdate('Y-m-d\TH:i:s\Z');
 }
 
+function ringostatPayload(): array {
+    $raw = file_get_contents('php://input', false, null, 0, 65537);
+    if ($raw === false) $raw = '';
+    if (strlen($raw) > 65536) fail('Слишком большой запрос.', 413);
+    $raw = trim($raw);
+    if ($raw === '') {
+        // Some Ringostat setups POST as form fields.
+        if (!empty($_POST) && is_array($_POST)) return $_POST;
+        fail('Нужен JSON-объект.');
+    }
+    $v = json_decode($raw, true);
+    if (is_array($v)) return $v;
+    $form = [];
+    parse_str($raw, $form);
+    if (is_array($form) && $form !== []) return $form;
+    fail('Нужен JSON-объект.');
+}
+
 /**
  * Map Ringostat Webhooks 2.0 JSON → intake payload for source «Телефон».
  * Canonical body (Ringostat → CRM): call_id, caller, type, status, date, billsec, record_link.
@@ -48,16 +100,19 @@ function mapRingostatToLead(array $v): ?array {
     if (in_array($type, ['out', 'outgoing', 'outbound'], true)) return null;
 
     $callId = trim((string)($v['call_id'] ?? $v['record'] ?? $v['uniqueid'] ?? $v['unique_id'] ?? $v['cdr_id'] ?? ''));
-    if ($callId === '') fail('Ringostat: укажите call_id.');
+    if ($callId === '' || preg_match('/^(id\s*дзвінка|call\s*id)$/ui', $callId)) {
+        fail('Ringostat: укажите call_id (выберите переменную, не текстовую подпись).');
+    }
 
     $caller = normalizePhoneNumber((string)($v['full_num'] ?? $v['caller'] ?? $v['src'] ?? $v['number_call'] ?? ''));
-    if ($caller === '' || $caller === '+') fail('Ringostat: укажите номер caller / full_num.');
+    if ($caller === '' || $caller === '+') {
+        fail('Ringostat: укажите номер caller / full_num (выберите переменную «Номер того хто дзвонить»).');
+    }
 
     $replace = strtolower(trim((string)($v['replace_type'] ?? $v['insertion_type'] ?? '')));
     $status = strtoupper(trim((string)($v['status'] ?? $v['disposition'] ?? $v['call_status'] ?? '')));
-    // Webhooks 2.0 often sends billsec/dialog as text strings
-    $dialog = (int)($v['dialog'] ?? $v['billsec'] ?? $v['call_duration'] ?? 0);
-    $waiting = (int)($v['waiting'] ?? $v['call_waiting'] ?? 0);
+    $dialog = ringostatSeconds($v['dialog'] ?? $v['billsec'] ?? $v['call_duration'] ?? 0);
+    $waiting = ringostatSeconds($v['waiting'] ?? $v['call_waiting'] ?? 0);
     $answered = $dialog > 0
         || in_array($status, ['ANSWERED', 'PROPER', 'ANSWER', 'REPEATED'], true)
         || (!empty($v['proper']) && (int)$v['proper'] === 1);
@@ -72,7 +127,7 @@ function mapRingostatToLead(array $v): ?array {
     if ($waiting > 0) $lines[] = 'Ожидание: '.$waiting.' сек';
     $dst = trim((string)($v['destination'] ?? $v['callee'] ?? $v['dst'] ?? ''));
     if ($dst !== '') $lines[] = 'На номер: '.$dst;
-    $employee = trim((string)($v['employee_fio'] ?? $v['manager'] ?? ''));
+    $employee = trim((string)($v['employee_fio'] ?? $v['employee'] ?? $v['manager'] ?? ''));
     if ($employee !== '') $lines[] = 'Менеджер: '.$employee;
     $department = trim((string)($v['department'] ?? ''));
     if ($department !== '') $lines[] = 'Отдел: '.$department;
@@ -119,4 +174,10 @@ function receiveRingostat(PDO $db, array $payload): array {
     $lead = mapRingostatToLead($payload);
     if ($lead === null) return [['ok' => true, 'ignored' => 'outbound'], 200];
     return receiveLead($db, $lead);
+}
+
+function logRingostat(string $line): void {
+    $dir = __DIR__.'/data';
+    if (!is_dir($dir)) return;
+    @file_put_contents($dir.'/ringostat.log', gmdate('c').' '.$line."\n", FILE_APPEND | LOCK_EX);
 }

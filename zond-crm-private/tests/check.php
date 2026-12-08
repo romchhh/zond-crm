@@ -252,6 +252,14 @@ try {
     ok($ringMin['source']==='Телефон' && $ringMin['contact']==='+380671112233'
         && str_contains($ringMin['body'],'42 сек') && str_contains($ringMin['body'],'example.test/min.wav'),
         'ringostat maps Webhooks 2.0 minimal body (billsec + record_link)');
+    $ringClock=mapRingostatToLead([
+        'call_id'=>'rs-clock-1','caller'=>'380974923950','type'=>'in','status'=>'ANSWERED',
+        'date'=>'2026-12-08 13:26:53','billsec'=>'00:41','waiting'=>'00:13',
+        'destination'=>'380503264504','employee'=>'380997424154','scheme'=>'Резервна схема переадресації',
+    ]);
+    ok(str_contains($ringClock['body'],'41 сек') && str_contains($ringClock['body'],'13 сек')
+        && str_contains($ringClock['body'],'Резервна'),'ringostat parses MM:SS durations and scheme');
+    denied(function(){mapRingostatToLead(['call_id'=>'ID дзвінка','caller'=>'Номер того хто дзвонить','type'=>'in']);},400,'ringostat rejects literal UI labels as values');
     [$ringDeal,$ringStatus]=receiveLead($db,$ring);
     ok($ringStatus===201 && one($db,'SELECT phone FROM clients WHERE channel_key=?',['Телефон/'.$ring['thread_id']])['phone']==='+380501112233','ringostat lead stores phone');
     $drop=['source'=>'Telegram','event_id'=>'drop-1','thread_id'=>'drop-thread','client'=>'Drop Client','contact'=>'@drop','name'=>'Удаляемый лид'];

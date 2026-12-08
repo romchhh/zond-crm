@@ -62,10 +62,17 @@ try {
         if (($_GET['check']??'')==='1') {respond(['ok'=>true,'source'=>$src]);return;}
         [$out,$status]=receiveLead($db,$payload);respond($out,$status);
     } elseif ($path==='/api/ringostat') {
-        if (!acceptPhoneIntakeAuth($db,$cfg)) fail('Нет доступа к каналу.',401);
+        if (!acceptPhoneIntakeAuth($db,$cfg)) {
+            logRingostat('401 ip='.$ip.' auth='.(requestAuthorizationHeader()!==''?'yes':'no').' q='.(isset($_GET['token'])||isset($_GET['key'])?'yes':'no'));
+            fail('Нет доступа к каналу.',401);
+        }
         takeIntakeLimit($db,'Телефон',$ip,$now);
         if (($_GET['check']??'')==='1') {respond(['ok'=>true,'source'=>'Телефон','adapter'=>'ringostat']);return;}
-        [$out,$status]=receiveRingostat($db,apiPayload());respond($out,$status);
+        $payload=ringostatPayload();
+        [$out,$status]=receiveRingostat($db,$payload);
+        $cid=is_string($payload['call_id']??null)?(string)$payload['call_id']:'';
+        logRingostat($status.' call_id='.substr($cid,0,80).' ignored='.(($out['ignored']??'')?:'-'));
+        respond($out,$status);
     } else {
         $me=sessionViewer($db,$cfg,$token); if (!$me) fail('Войдите по email.',401);
         if ($path==='/api/preferences') {if(!empty($_GET['viewAs'])) fail('Меняйте настройки в собственном профиле.',403);respond(savePreferences($db,$me,apiPayload()));return;}
