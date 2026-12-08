@@ -139,12 +139,12 @@ export const Materials = forwardRef<
   return (
     <section className="card-materials">
       <h3>Материалы проекта</h3>
-      {!archive && !projectFiles && (
+      {!archive && !projectFiles && !clientCard && (
         <label className="field">
           Ссылка на проект
           <input
             type="url"
-            required={clientCard}
+            required
             maxLength={2048}
             placeholder="https://"
             value={url}
@@ -153,7 +153,7 @@ export const Materials = forwardRef<
           />
         </label>
       )}
-      {!projectFiles && saved.projectUrl && (
+      {!projectFiles && !clientCard && saved.projectUrl && (
         <a
           className="materials-link"
           href={saved.projectUrl}
@@ -163,7 +163,7 @@ export const Materials = forwardRef<
           Открыть проект <ExternalLink size={14} />
         </a>
       )}
-      <div className="field">Файлы по проекту</div>
+      <div className="field">{clientCard ? "Файлы клиента" : "Файлы по проекту"}</div>
       {saved.files.map((f) => (
         <div key={f.id} className="material-file">
           <Paperclip size={15} />

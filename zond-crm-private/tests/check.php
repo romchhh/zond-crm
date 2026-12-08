@@ -66,6 +66,17 @@ try {
     $save($owner,'clients',$lead['client'],$card,1);
     $saved=one($db,'SELECT * FROM clients WHERE id=?',[$lead['client']]);
     ok($saved['contactPerson']==='Мария' && $saved['email']===$card['email'] && $saved['projectUrl']===$card['projectUrl'], 'client card saves contacts and links');
+    $manualDeal=one($db,"SELECT id,rev,client FROM deals WHERE id='manual'");
+    saveRecord($db,$cfg,$owner,[
+        'kind'=>'deals','id'=>$manualDeal['id'],'rev'=>(int)$manualDeal['rev'],
+        'values'=>array_replace($lead,['client'=>$manualDeal['client'],'name'=>'Новый контакт','next'=>'Созвон','amount'=>1500,'person'=>null]),
+        'clientCard'=>['contactPerson'=>'Иван','phone'=>'+380501112233','email'=>'ivan@example.test','contact'=>'@ivan_zond','notes'=>'Ждёт КП'],
+    ]);
+    $patched=one($db,'SELECT contactPerson,phone,email,contact,notes FROM clients WHERE id=?',[$manualDeal['client']]);
+    ok($patched['contactPerson']==='Иван' && $patched['phone']==='+380501112233' && $patched['email']==='ivan@example.test'
+        && $patched['contact']==='@ivan_zond' && $patched['notes']==='Ждёт КП','deal save updates client contacts');
+    $dealSaved=one($db,'SELECT next,amount FROM deals WHERE id=?',[$manualDeal['id']]);
+    ok($dealSaved['next']==='Созвон' && (float)$dealSaved['amount']===1500.0,'deal fields saved with client card');
     denied(fn()=>$save($owner,'clients','bad',$newClient),400,'both client card URLs required');
     $clean=workspace($db,$designer)['data'];
     ok(!$clean['deals'] && !$clean['incoming'] && !isset($clean['people'][0]['email']),'designer data projection');

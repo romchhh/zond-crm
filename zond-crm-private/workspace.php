@@ -412,10 +412,22 @@ function saveRecord(PDO $db,array $cfg,array $me,array $body): array {
             }
             if ($k==='deals' && !$rev && isset($body['newClient'])) {
                 if (!is_array($body['newClient'])) fail('Проверьте клиента.');
-                $c=valuesFor('clients',$body['newClient']);
-                if (empty($c['phone']) && empty($c['email']) && empty($c['contact'])) fail('Укажите телефон или email.');
+                $c=valuesFor('clients',$body['newClient']+['name'=>$body['newClient']['name']??$v['name']??'']);
+                if (empty($c['phone']) && empty($c['email']) && empty($c['contact'])) fail('Укажите телефон, email или Telegram.');
                 stmt($db,'INSERT INTO clients(id,created,name,contact,notes,contactPerson,phone,email) VALUES(?,?,?,?,?,?,?,?)',
                     [$v['client'],kyivDay(),$c['name'],$c['contact'],$c['notes'],$c['contactPerson']??null,$c['phone']??'',$c['email']??'']);
+            }
+            if ($k==='deals' && $rev && isset($body['clientCard']) && is_array($body['clientCard'])) {
+                $card=$body['clientCard'];
+                $contactPerson=textField($card+['contactPerson'=>''],'contactPerson',160);
+                $phone=textField($card+['phone'=>''],'phone',64);
+                $email=textField($card+['email'=>''],'email',254);
+                $contact=textField($card+['contact'=>''],'contact',2000);
+                $notes=textField($card+['notes'=>''],'notes',2000);
+                if ($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL)) fail('Проверьте email.');
+                if ($phone==='' && $email==='' && $contact==='' && $contactPerson==='') fail('Укажите хотя бы один контакт клиента.');
+                stmt($db,'UPDATE clients SET contactPerson=?,phone=?,email=?,contact=?,notes=?,rev=rev+1 WHERE id=?',
+                    [$contactPerson,$phone,$email,$contact,$notes,$v['client']]);
             }
             $keys=array_keys($v); // valuesFor creates the allowlisted column names.
             if ($rev) {

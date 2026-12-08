@@ -299,7 +299,7 @@ function WorkspaceBody({
     const t = setTimeout(() => setToast(""), 3500);
     return () => clearTimeout(t);
   }, [toast]);
-  const save: Save = async (k, id, rev, values, newClient) => {
+  const save: Save = async (k, id, rev, values, newClient, clientCard) => {
     const check = validators[k].safeParse(values);
     if (!check.success)
       throw Error("Проверьте обязательные поля, сроки и значения.");
@@ -321,7 +321,7 @@ function WorkspaceBody({
       const res = await fetch("/api/workspace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: k, id, rev, values: vals, newClient }),
+        body: JSON.stringify({ kind: k, id, rev, values: vals, newClient, clientCard }),
       });
       if (!res.ok) {
         if (res.status === 401) onExpired();

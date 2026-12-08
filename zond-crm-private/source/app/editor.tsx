@@ -50,6 +50,7 @@ export type Save = (
   rev: number,
   values: any,
   newClient?: any,
+  clientCard?: any,
 ) => Promise<void>;
 export function Editor({
   db,
@@ -127,6 +128,7 @@ export function Editor({
       phone: "",
       email: "",
       companyUrl: "",
+      projectUrl: "",
       notes: "",
     },
     deals: {
@@ -140,7 +142,12 @@ export function Editor({
       next: "",
       follow: "",
       contract: "",
-      person: null,
+      person: meId === "owner" ? null : meId,
+      contactPerson: "",
+      phone: "",
+      email: "",
+      telegram: "",
+      notes: "",
     },
     projects: {
       name: "",
@@ -175,20 +182,34 @@ export function Editor({
       entryType: "actual",
     },
   };
-  const [v, setV] = useState(() => ({
+  const [v, setV] = useState(() => {
+      const dealClient =
+        k === "deals" && row
+          ? find(db.clients, row.client) || row
+          : undefined;
+      const contacts = dealClient
+        ? clientContacts(dealClient)
+        : k === "clients" && row
+          ? clientContacts(row)
+          : {};
+      return {
       ...defaults[k],
       ...edit.defaults,
       ...row,
       ...(row && (k === "tasks" || k === "projects")
         ? { assignees: assigneeIds(row) }
         : {}),
-      ...(k === "clients" && row ? clientContacts(row) : {}),
+      ...contacts,
+      ...(dealClient?.contact && telegramHandle(dealClient.contact)
+        ? { telegram: telegramHandle(dealClient.contact) || "" }
+        : {}),
       ...(k === "projects" && row ? {company:row.clientName || "", ...clientContacts(row), ...row.card} : {}),
       ...(k === "people" && row
         ? { tabs: assignedTabs(row.role, row.tabs), ganttRoles: typeof row.ganttRoles === "string" ? JSON.parse(row.ganttRoles) : row.ganttRoles ?? null }
         : {}),
       ...(k === "logs" && row ? { startHour: row.startHour ?? null } : {}),
-    })),
+    };
+    }),
     [err, setErr] = useState(""),
     [busy, setBusy] = useState(false);
   const [confirmTaskDelete, setConfirmTaskDelete] = useState(false);
@@ -415,23 +436,63 @@ export function Editor({
       if (k === "tasks" && v.plan > 0 && !v.assignees.length) throw Error("Выберите исполнителя для учёта часов.");
       if (k === "tasks") values.person = values.assignees[0] ?? null;
       let client;
-      if (k === "clients")
-        values.projectUrl = materials.current?.getProjectUrl();
+      let clientCard;
+      if (k === "clients") {
+        values.projectUrl = (v.projectUrl || "").trim();
+        if (!values.projectUrl && materials.current) {
+          try {
+            values.projectUrl = materials.current.getProjectUrl();
+          } catch {
+            /* project URL comes from the card fields */
+          }
+        }
+        if (!values.companyUrl?.trim() || !values.projectUrl)
+          throw Error("Укажите ссылки на компанию и на проект.");
+      }
       if (newLead && !repeatClient) {
         const phone = (v.phone || "").trim(),
-          email = (v.email || "").trim();
-        if (!phone && !email) throw Error("Укажите телефон или email.");
+          email = (v.email || "").trim(),
+          telegram = (v.telegram || "").trim();
+        if (!phone && !email && !telegram)
+          throw Error("Укажите телефон, email или Telegram.");
         values.client = newClientId;
+        values.stage = stages[0];
+        const handle = telegram.replace(/^@/, "");
         client = {
           name: v.name.trim(),
-          contactPerson: "",
+          contactPerson: (v.contactPerson || "").trim(),
           phone,
           email,
-          contact: "",
-          notes: "",
+          contact: handle ? "@" + handle : "",
+          notes: (v.notes || "").trim(),
         };
       }
-      await save(k, recordId, savedRev, values, savedRev ? undefined : client);
+      if (k === "deals" && row) {
+        const phone = (v.phone || "").trim(),
+          email = (v.email || "").trim(),
+          telegram = (v.telegram || "").trim().replace(/^@/, "");
+        if (!phone && !email && !telegram && !(v.contactPerson || "").trim())
+          throw Error("Укажите хотя бы один контакт клиента.");
+        clientCard = {
+          contactPerson: (v.contactPerson || "").trim(),
+          phone,
+          email,
+          contact: telegram
+            ? "@" + telegram
+            : linked?.contact && !telegramHandle(linked.contact)
+              ? linked.contact
+              : "",
+          notes: (v.notes || "").trim() || linked?.notes || "",
+        };
+      }
+      await save(
+        k,
+        recordId,
+        savedRev,
+        values,
+        savedRev ? undefined : client,
+        clientCard,
+      );
       setSavedRev(savedRev + 1);
       if (materials.current)
         await materials.current.commit(
@@ -656,11 +717,14 @@ export function Editor({
                       <input value={v.contact} readOnly />
                     </label>
                   ))}
-                {field("companyUrl", "Ссылка на компанию", "url", true)}
-                {row?.companyUrl && (
+                <div className="pair">
+                  {field("companyUrl", "Ссылка на компанию", "url", true)}
+                  {field("projectUrl", "Ссылка на проект", "url", true)}
+                </div>
+                {(row?.companyUrl || v.companyUrl) && (
                   <a
                     className="materials-link"
-                    href={row.companyUrl}
+                    href={row?.companyUrl || v.companyUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -671,57 +735,87 @@ export function Editor({
               </>
             )}
             {repeatClient && (
-              <p className="note">Клиент · {repeatClient.name}</p>
+              <p className="note">Повторный лид · клиент «{repeatClient.name}»</p>
             )}
-            {newLead && !repeatClient && (
+            {k === "deals" && (
               <>
-                <div className="pair">
-                  {field("phone", "Телефон", "tel", !v.email?.trim())}
-                  {field("email", "Email", "email", !v.phone?.trim())}
-                </div>
-                <p className="note">Достаточно телефона или email.</p>
-              </>
-            )}
-            {k === "deals" && row && (
-              <>
-                <p className="note lead-received">
-                  Лид получен:{" "}
-                  <strong>{dateTimeLabel(leadMoment(row, db.incoming))}</strong>
-                </p>
-                <label className="field">
-                  Клиент
-                  <input readOnly value={linked?.name || row.name} />
-                </label>
-                {telegramHandle(linked?.contact) && (
+                {row && (
+                  <p className="note lead-received">
+                    Лид получен:{" "}
+                    <strong>{dateTimeLabel(leadMoment(row, db.incoming))}</strong>
+                  </p>
+                )}
+                {!newLead && (
                   <label className="field">
-                    Telegram
-                    <span className="field-static">
-                      <TelegramContact value={linked?.contact} />
-                    </span>
+                    Клиент
+                    <input readOnly value={linked?.name || row?.name || ""} />
                   </label>
                 )}
-                <div className="pair">
-                  <label className="field">
-                    Телефон
-                    {leadContact.phone ? (
-                      <span className="field-static">
-                        <PhoneContact value={leadContact.phone} />
-                      </span>
-                    ) : (
-                      <input type="tel" readOnly value="" />
+                {!repeatClient && (
+                  <>
+                    {field("contactPerson", "Контактное лицо")}
+                    <div className="pair">
+                      {field(
+                        "phone",
+                        "Телефон",
+                        "tel",
+                        newLead && !v.email?.trim() && !v.telegram?.trim(),
+                      )}
+                      {field(
+                        "email",
+                        "Email",
+                        "email",
+                        newLead && !v.phone?.trim() && !v.telegram?.trim(),
+                      )}
+                    </div>
+                    {field(
+                      "telegram",
+                      "Telegram",
+                      "text",
+                      newLead && !v.phone?.trim() && !v.email?.trim(),
                     )}
-                  </label>
-                  <label className="field">
-                    Email
-                    <input type="email" readOnly value={leadContact.email} />
-                  </label>
-                </div>
+                    {(v.phone || leadContact.phone) && (
+                      <p className="note">
+                        Быстрый звонок:{" "}
+                        <PhoneContact value={v.phone || leadContact.phone} />
+                      </p>
+                    )}
+                    {(v.telegram ||
+                      telegramHandle(linked?.contact) ||
+                      telegramHandle(v.contact)) && (
+                      <p className="note">
+                        Написать:{" "}
+                        <TelegramContact
+                          value={
+                            v.telegram ||
+                            linked?.contact ||
+                            v.contact ||
+                            ""
+                          }
+                        />
+                      </p>
+                    )}
+                    {area("notes", "Заметки по клиенту")}
+                    {newLead && (
+                      <p className="note">
+                        Достаточно одного контакта: телефон, email или Telegram.
+                      </p>
+                    )}
+                  </>
+                )}
                 {select("qualification", "Квалификация лида", [
                   ...qualifications,
                 ])}
                 {v.qualification === "Неквалифицирован" &&
                   area("reason", "Причина отказа")}
-                {select("stage", "Этап сделки", [...stages])}
+                {row
+                  ? select("stage", "Этап сделки", [...stages])
+                  : (
+                    <label className="field">
+                      Этап сделки
+                      <input readOnly value={stages[0]} />
+                    </label>
+                  )}
                 <div className="pair">
                   {field("amount", "Бюджет, ₴", "number", true)}
                   {select("source", "Источник", [...sources])}
@@ -731,7 +825,7 @@ export function Editor({
                   ...opts(db.people),
                 ])}
                 {field("next", "Следующий шаг")}
-                {field("follow", "Дата контакта", "date")}
+                {field("follow", "Дата следующего контакта", "date")}
                 {field("contract", "Номер, статус или ссылка на договор")}
                 {row &&
                   db.incoming.filter((e) => e.deal === row.id).length > 0 && (
