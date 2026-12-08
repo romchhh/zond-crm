@@ -1447,7 +1447,7 @@ function WorkspaceBody({
                     Почта:
                       "Письма на zond.agency@gmail.com забирает Google Apps Script и передаёт в CRM как лиды (см. docs/GMAIL-INTAKE.md).",
                     Телефон:
-                      "Ringostat (или АТС) после звонка шлёт webhook на /api/ringostat — номер, UTM и запись попадают в лид.",
+                      "Ringostat Webhooks 2.0 после звонка шлёт POST на /api/ringostat (Bearer ключ Телефон) — номер, статус, длительность и запись попадают в лид.",
                   } as any
                 )[channel]
               }

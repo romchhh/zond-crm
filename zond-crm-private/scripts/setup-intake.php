@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Enable all intake channels and issue missing API tokens.
  *   php zond-crm-private/scripts/setup-intake.php
- *   php zond-crm-private/scripts/setup-intake.php --rotate   # revoke old + new tokens
+ *   php zond-crm-private/scripts/setup-intake.php --ensure  # insert .env.intake tokens if digest missing
+ *   php zond-crm-private/scripts/setup-intake.php --rotate  # revoke old + new tokens
  */
 require dirname(__DIR__).'/backend.php';
 require dirname(__DIR__).'/env.php';
@@ -12,6 +13,7 @@ require dirname(__DIR__).'/channel-settings.php';
 
 $private=dirname(__DIR__);
 $rotate=in_array('--rotate', $argv, true);
+$ensure=in_array('--ensure', $argv, true);
 loadEnvFile($private.'/.env');
 $cfg=array_replace(require $private.'/settings.defaults.php', envConfig());
 if (is_file($private.'/settings.local.php')) $cfg=array_replace($cfg, require $private.'/settings.local.php');
@@ -39,19 +41,39 @@ $out=[];
 $tokens=[];
 foreach (CHANNELS as $source) {
     $envName=$map[$source];
+    $savedToken=!empty($saved[$envName]) ? (string)$saved[$envName] : '';
+
     if ($rotate) {
         stmt($db,'UPDATE intake_keys SET revoked=COALESCE(revoked,?) WHERE source=? AND revoked IS NULL',[gmdate('c'),$source]);
+    } elseif ($savedToken !== '') {
+        $digest=hash('sha256',$savedToken);
+        $byDigest=one($db,'SELECT id FROM intake_keys WHERE source=? AND digest=? AND revoked IS NULL',[$source,$digest]);
+        if ($byDigest) {
+            $tokens[$envName]=$savedToken;
+            $out[$source]=['status'=>'kept','id'=>$byDigest['id'],'env'=>$envName];
+            continue;
+        }
+        if ($ensure) {
+            $id=bin2hex(random_bytes(8));
+            stmt($db,'INSERT INTO intake_keys(id,source,name,digest,created) VALUES(?,?,?,?,?)',
+                [$id,$source,'API '.$source,$digest,gmdate('c')]);
+            $tokens[$envName]=$savedToken;
+            $out[$source]=['status'=>'ensured','id'=>$id,'env'=>$envName];
+            continue;
+        }
+        $active=one($db,'SELECT id FROM intake_keys WHERE source=? AND revoked IS NULL ORDER BY created DESC LIMIT 1',[$source]);
+        if ($active) {
+            $out[$source]=['status'=>'exists_without_local_token','id'=>$active['id'],'hint'=>'Put matching token in .env.intake and re-run with --ensure, or --rotate / issue in CRM UI'];
+            continue;
+        }
+    } else {
+        $active=one($db,'SELECT id FROM intake_keys WHERE source=? AND revoked IS NULL ORDER BY created DESC LIMIT 1',[$source]);
+        if ($active) {
+            $out[$source]=['status'=>'exists_without_local_token','id'=>$active['id'],'hint'=>'Issue key in CRM UI or re-run with --rotate'];
+            continue;
+        }
     }
-    $active=one($db,'SELECT id,name FROM intake_keys WHERE source=? AND revoked IS NULL ORDER BY created DESC LIMIT 1',[$source]);
-    if ($active && !$rotate && !empty($saved[$envName]) && acceptIntakeKey($db,$cfg,$source,'Bearer '.$saved[$envName])) {
-        $tokens[$envName]=$saved[$envName];
-        $out[$source]=['status'=>'kept','id'=>$active['id'],'env'=>$envName];
-        continue;
-    }
-    if ($active && !$rotate) {
-        $out[$source]=['status'=>'exists_without_local_token','id'=>$active['id'],'hint'=>'Re-run with --rotate or issue a key in CRM UI'];
-        continue;
-    }
+
     $token='zond_'.bin2hex(random_bytes(32));
     $id=bin2hex(random_bytes(8));
     stmt($db,'INSERT INTO intake_keys(id,source,name,digest,created) VALUES(?,?,?,?,?)',

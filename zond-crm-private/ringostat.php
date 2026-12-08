@@ -36,25 +36,30 @@ function ringostatEventAt(array $v): string {
 }
 
 /**
- * Map Ringostat webhook JSON → intake payload for source «Телефон».
+ * Map Ringostat Webhooks 2.0 JSON → intake payload for source «Телефон».
+ * Canonical body (Ringostat → CRM): call_id, caller, type, status, date, billsec, record_link.
  * Returns null for ignored events (outgoing).
  */
 function mapRingostatToLead(array $v): ?array {
-    $type = strtolower(trim((string)($v['type'] ?? $v['call_type'] ?? 'in')));
+    $typeRaw = trim((string)($v['type'] ?? $v['call_type'] ?? 'in'));
+    $type = strtolower($typeRaw);
+    // Ukrainian / verbose labels from Ringostat UI variables
+    if (preg_match('/^(out|outgoing|outbound|вих)/ui', $typeRaw)) return null;
     if (in_array($type, ['out', 'outgoing', 'outbound'], true)) return null;
 
-    $callId = trim((string)($v['call_id'] ?? $v['record'] ?? $v['uniqueid'] ?? $v['unique_id'] ?? ''));
+    $callId = trim((string)($v['call_id'] ?? $v['record'] ?? $v['uniqueid'] ?? $v['unique_id'] ?? $v['cdr_id'] ?? ''));
     if ($callId === '') fail('Ringostat: укажите call_id.');
 
-    $caller = normalizePhoneNumber((string)($v['full_num'] ?? $v['caller'] ?? $v['src'] ?? ''));
+    $caller = normalizePhoneNumber((string)($v['full_num'] ?? $v['caller'] ?? $v['src'] ?? $v['number_call'] ?? ''));
     if ($caller === '' || $caller === '+') fail('Ringostat: укажите номер caller / full_num.');
 
     $replace = strtolower(trim((string)($v['replace_type'] ?? $v['insertion_type'] ?? '')));
-    $status = strtoupper(trim((string)($v['status'] ?? $v['disposition'] ?? '')));
+    $status = strtoupper(trim((string)($v['status'] ?? $v['disposition'] ?? $v['call_status'] ?? '')));
+    // Webhooks 2.0 often sends billsec/dialog as text strings
     $dialog = (int)($v['dialog'] ?? $v['billsec'] ?? $v['call_duration'] ?? 0);
-    $waiting = (int)($v['waiting'] ?? 0);
+    $waiting = (int)($v['waiting'] ?? $v['call_waiting'] ?? 0);
     $answered = $dialog > 0
-        || in_array($status, ['ANSWERED', 'PROPER', 'ANSWER'], true)
+        || in_array($status, ['ANSWERED', 'PROPER', 'ANSWER', 'REPEATED'], true)
         || (!empty($v['proper']) && (int)$v['proper'] === 1);
 
     if ($replace === 'callback') $name = $answered ? 'Callback · отвечен' : 'Callback · пропущен';

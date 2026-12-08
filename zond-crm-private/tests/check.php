@@ -245,6 +245,13 @@ try {
     ]);
     ok($ring['source']==='Телефон' && $ring['contact']==='+380501112233' && str_contains($ring['body'],'UTM:'),'ringostat maps call to phone lead');
     ok(mapRingostatToLead(['call_id'=>'out-1','caller'=>'380501112233','type'=>'out'])===null,'ringostat ignores outbound');
+    $ringMin=mapRingostatToLead([
+        'call_id'=>'rs-min-1','caller'=>'380671112233','type'=>'in','status'=>'PROPER',
+        'date'=>'2026-12-08 12:00:00','billsec'=>'42','record_link'=>'https://example.test/min.wav',
+    ]);
+    ok($ringMin['source']==='Телефон' && $ringMin['contact']==='+380671112233'
+        && str_contains($ringMin['body'],'42 сек') && str_contains($ringMin['body'],'example.test/min.wav'),
+        'ringostat maps Webhooks 2.0 minimal body (billsec + record_link)');
     [$ringDeal,$ringStatus]=receiveLead($db,$ring);
     ok($ringStatus===201 && one($db,'SELECT phone FROM clients WHERE channel_key=?',['Телефон/'.$ring['thread_id']])['phone']==='+380501112233','ringostat lead stores phone');
     $drop=['source'=>'Telegram','event_id'=>'drop-1','thread_id'=>'drop-thread','client'=>'Drop Client','contact'=>'@drop','name'=>'Удаляемый лид'];

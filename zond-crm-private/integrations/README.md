@@ -36,6 +36,6 @@ chmod +x docs/examples/send-site-lead.sh
 - **Instagram** — `/instagram` как Meta callback, подпись `X-Hub-Signature-256`, событие `messages`.
 - **Почта** — для Gmail (`zond.agency@gmail.com`): [Google Apps Script](../../docs/GMAIL-INTAKE.md) → `/api/intake`. Альтернатива: Postmark inbound на `/email` (Basic `inbound:EMAIL_SECRET`).
 - **Сайт** — JSON на `/site` с Bearer `SITE_SECRET` (или сразу на CRM `/api/intake` с ключом канала «Сайт»).
-- **Телефон** — Ringostat webhook → CRM `/api/ringostat` ([docs/RINGOSTAT-INTAKE.md](../../docs/RINGOSTAT-INTAKE.md)); або Worker `/ringostat` / `/phone` з `PHONE_SECRET`.
+- **Телефон** — Ringostat Webhooks 2.0 (Після дзвінка) → CRM `POST /api/ringostat` з `Authorization: Bearer <ключ Телефон>` ([docs/RINGOSTAT-INTAKE.md](../../docs/RINGOSTAT-INTAKE.md)); або Worker `/ringostat` / `/phone` з `PHONE_SECRET`.
 
 Каждый источник проверяйте тестовым обращением. Подключение аккаунтов и ответы из CRM настраиваются отдельно.
