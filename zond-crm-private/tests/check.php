@@ -294,6 +294,14 @@ try {
     denied(fn()=>saveRecord($db,$cfg,$asWorker,['kind'=>'projects','action'=>'delete','id'=>'purge-me','rev'=>$purgeRev]),403,'preview cannot delete project');
     saveRecord($db,$cfg,$worker,['kind'=>'projects','action'=>'delete','id'=>'purge-me','rev'=>$purgeRev]);
     ok(!one($db,"SELECT id FROM projects WHERE id='purge-me'") && !one($db,"SELECT id FROM tasks WHERE id='purge-task'"),'project hard-deleted with tasks');
+    $linkedDeal=one($db,"SELECT id,rev FROM deals WHERE id='manual'");
+    $linkedProject=one($db,'SELECT id,rev FROM projects WHERE deal=?',[$linkedDeal['id']]);
+    ok($linkedProject,'deal-linked project exists before delete');
+    saveRecord($db,$cfg,$owner,['kind'=>'projects','action'=>'delete','id'=>$linkedProject['id'],'rev'=>(int)$linkedProject['rev']]);
+    ok(!one($db,'SELECT id FROM projects WHERE deal=?',[$linkedDeal['id']]),'deal-linked project deleted');
+    $afterWorkspace=workspace($db,$owner)['data'];
+    ok(!array_filter($afterWorkspace['projects'],fn($pr)=>$pr['deal']===$linkedDeal['id']),'workspace does not recreate deleted deal project');
+    ok(one($db,'SELECT id FROM deals WHERE id=?',[$linkedDeal['id']]),'deal remains after its project is deleted');
     $save($owner,'people','temp-member',['name'=>'Временный','email'=>'temp-member@example.test','role'=>'Дизайнер','tabs'=>['tasks']]);
     $tempRev=(int)one($db,"SELECT rev FROM people WHERE id='temp-member'")['rev'];
     $tempMember=viewer($db,$cfg,'temp-member@example.test');

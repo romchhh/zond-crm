@@ -45,7 +45,8 @@ function workspace(PDO $db,array $me): array {
     }
     if ($p['work']) {
         $catalog=projectCatalog();
-        if (one($db,$catalog['missing'])) $db->exec($catalog['backfill']);
+        // Do not auto-recreate projects for deals — that undoes intentional project deletes.
+        // New deals still get a project via addFromDeal on create/intake.
         $q['projects']=isset($tabs['projects']) ? $catalog['cards'] : 'SELECT p.id,p.name,p.created,p.color,p.client,p.assignees,p.ganttHidden FROM projects p';
     }
     if (isset($tabs['tasks'])) $q['tasks']='SELECT * FROM tasks';
